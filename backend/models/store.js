@@ -740,7 +740,7 @@ class Store {
       code: p.code,
       name: p.name,
       category: p.category,
-      pack_size: unit === 'pack' ? `Pack of ${packSize}` : p.pack_size,
+      pack_size: (unit === 'pack' && packSize > 1) ? `Pack of ${packSize}` : p.pack_size,
       unit,
       pack_unit_size: packSize,
       price: effectivePrice,
@@ -1452,7 +1452,7 @@ class Store {
   getCustomersBySection(section) {
     const sec = (section || "").toLowerCase();
     return this.customers
-      .filter(c => c.section === sec)
+      .filter(c => sec === "wholesale" ? (c.section === "factory" || c.section === "shopkeeper") : c.section === sec)
       .map(c => {
         const custOrders = this.orders.filter(o => 
           o.customerId === c.id || 
@@ -1461,7 +1461,7 @@ class Store {
         const totalSpend = custOrders.reduce((sum, o) => sum + (o.grand_total || 0), 0);
         const lastOrder = custOrders.length ? custOrders[custOrders.length - 1].createdAt : null;
 
-        let priceListName = "Standard";
+        let priceListName = c.price_list_id ? "Special Custom List" : "Standard";
         let customPriceCount = 0;
         if (c.price_list_id) {
           const pl = this.price_lists.find(p => p.id === c.price_list_id);
@@ -1481,9 +1481,10 @@ class Store {
   }
 
   addCustomer({ section, mobile, name, shop_name = "", address = "", gstin = "", price_list_id = null }) {
-    const sec = (section || "").toLowerCase();
+    let sec = (section || "").toLowerCase();
+    if (sec === "wholesale") sec = "shopkeeper";
     if (!["factory", "shopkeeper", "regular"].includes(sec)) {
-      throw new Error(`Invalid section "${section}". Must be factory, shopkeeper, or regular.`);
+      throw new Error(`Invalid section "${section}". Must be factory, shopkeeper, regular, or wholesale.`);
     }
 
     const clean = this.cleanMobile(mobile);

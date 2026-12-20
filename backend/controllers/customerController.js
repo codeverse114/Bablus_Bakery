@@ -24,10 +24,13 @@ exports.getProducts = (req, res) => {
       );
     }
 
+    const liveCategories = [...new Set(store.products.filter(p => p.is_live).map(p => p.category))];
+
     res.json({
       success: true,
       count: products.length,
-      categories: ["All", "Pizza bases", "Burger bases", "Bread"],
+      categories: ["All", ...liveCategories],
+      use_separate_shop_stock: Boolean(store.settings.use_separate_shop_stock),
       products
     });
   } catch (err) {
@@ -53,6 +56,7 @@ exports.validateCart = (req, res) => {
     const cartAnalysis = store.validateCart(items, req.user);
     res.json({
       success: true,
+      use_separate_shop_stock: Boolean(store.settings.use_separate_shop_stock),
       ...cartAnalysis
     });
   } catch (err) {

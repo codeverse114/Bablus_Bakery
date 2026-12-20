@@ -75,6 +75,7 @@ exports.getDashboard = (req, res) => {
 
     res.json({
       success: true,
+      use_separate_shop_stock: Boolean(store.settings.use_separate_shop_stock),
       metrics: {
         today_orders: todayOrders.length,
         today_revenue: todayRevenue,
@@ -144,25 +145,28 @@ exports.toggleProductStatus = (req, res) => {
 // Inventory Management (Blueprint 3.5 & Addendum Section 8 & 15.9)
 exports.getInventory = (req, res) => {
   const isStaff = req.adminUser && req.adminUser.role === 'staff';
+  const separateStock = Boolean(store.settings.use_separate_shop_stock);
   const inventoryList = store.products.map(p => {
-    const shopQty = store.getLocationStock('loc-shop', p.id);
-    const factoryQty = isStaff ? null : store.getLocationStock('loc-factory', p.id);
+    const shopQty = separateStock ? store.getLocationStock('loc-shop', p.id) : p.stock;
+    const factoryQty = !separateStock ? null : (isStaff ? null : store.getLocationStock('loc-factory', p.id));
+    const effectiveStock = separateStock ? (isStaff ? shopQty : p.stock) : p.stock;
     return {
       id: p.id,
       name: p.name,
       category: p.category,
       pack_size: p.pack_size,
-      stock: isStaff ? shopQty : p.stock,
+      stock: effectiveStock,
       shop_stock: shopQty,
       factory_stock: factoryQty,
       low_stock_threshold: p.low_stock_threshold || 20,
-      status: (isStaff ? shopQty : p.stock) <= 0 ? 'Out of stock' : (isStaff ? shopQty : p.stock) <= (p.low_stock_threshold || 20) ? 'Low stock' : 'In stock',
+      status: effectiveStock <= 0 ? 'Out of stock' : effectiveStock <= (p.low_stock_threshold || 20) ? 'Low stock' : 'In stock',
       is_live: p.is_live
     };
   });
 
   res.json({
     success: true,
+    use_separate_shop_stock: separateStock,
     inventory: inventoryList
   });
 };
@@ -234,6 +238,7 @@ exports.getOrders = (req, res) => {
     const targetSec = section.toLowerCase();
     orders = orders.filter(o => {
       const orderSec = (o.section || (o.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toLowerCase();
+      if (targetSec === 'wholesale') return orderSec === 'factory' || orderSec === 'shopkeeper';
       return orderSec === targetSec;
     });
   }
@@ -671,60 +676,68 @@ exports.updatePriceList = (req, res) => {
       return res.status(404).json({ success: false, error: 'Price list not found.' });
     }
 
-    const { items = [], name, is_active } = req.body;
+    const { items = [], name, is_active, syncWholesale } = req.body;
     if (name) list.name = name;
     if (is_active !== undefined) list.is_active = Boolean(is_active);
 
     const adminEmail = req.adminUser ? req.adminUser.email : 'owner@backreybases.in';
+    const targetLists = [list];
+    if (syncWholesale && (list.id === 'pl-shp-std' || list.id === 'pl-fac-std')) {
+      const pairedId = list.id === 'pl-shp-std' ? 'pl-fac-std' : 'pl-shp-std';
+      const pairedList = store.price_lists.find(pl => pl.id === pairedId);
+      if (pairedList) targetLists.push(pairedList);
+    }
 
     // Update or insert price list items and log changes
-    for (const newItem of items) {
-      const existingIdx = store.price_list_items.findIndex(i => 
-        i.price_list_id === id && i.product_id === newItem.product_id
-      );
+    for (const targetList of targetLists) {
+      for (const newItem of items) {
+        const existingIdx = store.price_list_items.findIndex(i =>
+          i.price_list_id === targetList.id && i.product_id === newItem.product_id
+        );
 
-      const oldPrice = existingIdx >= 0 ? store.price_list_items[existingIdx].price : null;
-      const oldMoq = existingIdx >= 0 ? store.price_list_items[existingIdx].moq : null;
+        const oldPrice = existingIdx >= 0 ? store.price_list_items[existingIdx].price : null;
+        const oldMoq = existingIdx >= 0 ? store.price_list_items[existingIdx].moq : null;
 
-      const updatedPrice = newItem.price !== undefined ? Number(newItem.price) : oldPrice;
-      const updatedMoq = newItem.moq !== undefined ? Number(newItem.moq) : oldMoq;
+        const updatedPrice = newItem.price !== undefined ? Number(newItem.price) : oldPrice;
+        const updatedMoq = newItem.moq !== undefined ? Number(newItem.moq) : oldMoq;
 
-      if (existingIdx >= 0) {
-        store.price_list_items[existingIdx] = {
-          ...store.price_list_items[existingIdx],
-          ...newItem,
-          price: updatedPrice,
-          price_paise: updatedPrice !== null ? Math.round(updatedPrice * 100) : store.price_list_items[existingIdx].price_paise,
-          moq: updatedMoq,
-          price_list_id: id
-        };
-      } else {
-        store.price_list_items.push({
-          unit: 'pack',
-          pack_size: 10,
-          ...newItem,
-          price: updatedPrice,
-          price_paise: updatedPrice !== null ? Math.round(updatedPrice * 100) : 0,
-          moq: updatedMoq !== null ? updatedMoq : 1,
-          price_list_id: id
-        });
-      }
+        if (existingIdx >= 0) {
+          store.price_list_items[existingIdx] = {
+            ...store.price_list_items[existingIdx],
+            ...newItem,
+            price: updatedPrice,
+            price_paise: updatedPrice !== null ? Math.round(updatedPrice * 100) : store.price_list_items[existingIdx].price_paise,
+            moq: updatedMoq,
+            price_list_id: targetList.id
+          };
+        } else {
+          store.price_list_items.push({
+            unit: 'pack',
+            pack_size: 10,
+            ...newItem,
+            price: updatedPrice,
+            price_paise: updatedPrice !== null ? Math.round(updatedPrice * 100) : 0,
+            moq: updatedMoq !== null ? updatedMoq : 1,
+            price_list_id: targetList.id
+          });
+        }
 
-      // Log price change (Section 4 & 7.4: Price change log)
-      if (oldPrice !== updatedPrice || oldMoq !== updatedMoq) {
-        store.price_change_log.unshift({
-          id: 'pcl-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-          admin_id: adminEmail,
-          section: list.section,
-          list_name: list.name,
-          price_list_id: id,
-          product_id: newItem.product_id,
-          old_price: oldPrice,
-          new_price: updatedPrice,
-          old_moq: oldMoq,
-          new_moq: updatedMoq,
-          created_at: new Date().toISOString()
-        });
+        // Log price change (Section 4 & 7.4: Price change log)
+        if (targetList.id === list.id && (oldPrice !== updatedPrice || oldMoq !== updatedMoq)) {
+          store.price_change_log.unshift({
+            id: 'pcl-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+            admin_id: adminEmail,
+            section: targetList.section,
+            list_name: targetList.name,
+            price_list_id: targetList.id,
+            product_id: newItem.product_id,
+            old_price: oldPrice,
+            new_price: updatedPrice,
+            old_moq: oldMoq,
+            new_moq: updatedMoq,
+            created_at: new Date().toISOString()
+          });
+        }
       }
     }
 
@@ -952,6 +965,7 @@ exports.getSectionReport = (req, res) => {
     if (sec !== 'all') {
       filteredOrders = filteredOrders.filter(o => {
         const orderSection = (o.section || (o.customer && o.customer.section) || (o.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toLowerCase();
+        if (sec === 'wholesale') return orderSection === 'factory' || orderSection === 'shopkeeper';
         return orderSection === sec;
       });
     }

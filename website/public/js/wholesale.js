@@ -180,7 +180,8 @@ document.addEventListener('DOMContentLoaded', () => {
       dashboardView.style.display = 'block';
       btnHeaderLogout.style.display = 'inline-flex';
 
-      const secLabel = (currentWholesaleUser.section || 'shopkeeper').toUpperCase();
+      const rawSec = (currentWholesaleUser.section || 'shopkeeper').toLowerCase();
+      const secLabel = rawSec === 'regular' ? 'RETAIL VIP' : 'WHOLESALE';
       dashShopName.textContent = `${currentWholesaleUser.shop_name} (${secLabel})`;
       dashOwnerMeta.textContent = `Owner: ${currentWholesaleUser.owner_name} • ${currentWholesaleUser.state} • Ph: +91 ${currentWholesaleUser.mobile}`;
 

@@ -85,7 +85,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (wProfile.email && !custEmail.value) custEmail.value = wProfile.email;
       if (wProfile.address && !custAddress.value) custAddress.value = wProfile.address;
       if (wProfile.state && !custCity.value) custCity.value = wProfile.state;
-      if (wProfile.section === 'shopkeeper' && collectFromGroup) {
+      if (wProfile.section === 'shopkeeper' && collectFromGroup && validatedCart && validatedCart.use_separate_shop_stock) {
         collectFromGroup.style.display = 'block';
       }
       showToast(`Saved partner profile loaded for ${wProfile.shop_name || wProfile.name}`);

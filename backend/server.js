@@ -64,9 +64,21 @@ app.get('/checkout', (req, res) => {
 });
 
 if (require.main === module) {
+  const { applyRealCatalog, replaceDatabaseCatalog } = require('./db/seedRealCatalog');
   store.initDatabase()
+    .then(async connected => {
+      if (!connected) {
+        applyRealCatalog(store);
+        return;
+      }
+      // One-time auto-upgrade if Supabase still holds initial dummy sample products
+      if (store.products.some(p => p.code === 'PB-SOURDOUGH-10')) {
+        await replaceDatabaseCatalog(store);
+      }
+    })
     .catch(err => {
       console.error('[DB Init Warning] Falling back to in-memory store:', err.message);
+      applyRealCatalog(store);
     })
     .finally(() => {
       app.listen(PORT, () => {
