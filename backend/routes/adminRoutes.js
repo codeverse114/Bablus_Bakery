@@ -5,7 +5,7 @@ const store = require('../models/store');
 
 // Admin Authentication Middleware (Blueprint Section 1 & Test X2, Test W8)
 function requireAdminAuth(req, res, next) {
-  const authHeader = req.headers['authorization'] || req.headers['x-admin-token'];
+  const authHeader = req.headers['authorization'] || req.headers['x-admin-token'] || req.query.authorization;
   let token = authHeader;
   if (token && token.startsWith('Bearer ')) {
     token = token.slice(7).trim();

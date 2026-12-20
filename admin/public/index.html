@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#C05621">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Backrey Ops">
+  <link rel="manifest" href="/admin/manifest.json">
+  <link rel="icon" href="/admin/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/admin/icon-192.png">
   <title>Backrey Bases - Baker & Admin Operations</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,11 +64,15 @@
        2. AUTHENTICATED APP SHELL
        ============================================== -->
   <div id="appShell" class="app-container" style="display: none;">
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
     <!-- SIDEBAR -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="adminSidebar">
       <div class="sidebar-header">
-        <div class="sidebar-brand">
-          <span>🥖</span> Backrey Bases
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <div class="sidebar-brand">
+            <span>🥖</span> Backrey Bases
+          </div>
+          <button type="button" class="mobile-sidebar-close" onclick="closeMobileSidebar()" aria-label="Close menu">&times;</button>
         </div>
         <div class="sidebar-tagline">Bakery Operations Console</div>
       </div>
@@ -70,20 +82,17 @@
           <span>📊</span> Dashboard
         </a>
 
-        <!-- Orders (Blueprint Section 6 & 15.9 Staff restriction) -->
+        <!-- Orders (Wholesale merged + Retail) -->
         <div class="sidebar-section-title">Orders</div>
         <a class="nav-link" data-tab="orders" onclick="switchTab('orders', 'All')">
           <span>📦</span> All orders
           <span class="nav-badge" id="badgePendingOrders">0</span>
         </a>
-        <a class="nav-link nav-sublink owner-only" data-tab="orders-factory" onclick="switchTab('orders', 'factory')">
-          <span>🏭</span> Factory
-        </a>
-        <a class="nav-link nav-sublink" data-tab="orders-shopkeeper" onclick="switchTab('orders', 'shopkeeper')">
-          <span>🏬</span> Shopkeepers
+        <a class="nav-link nav-sublink" data-tab="orders-wholesale" onclick="switchTab('orders', 'wholesale')">
+          <span>🏬</span> Wholesale
         </a>
         <a class="nav-link nav-sublink" data-tab="orders-regular" onclick="switchTab('orders', 'regular')">
-          <span>🥖</span> Regular (Shop)
+          <span>🥖</span> Retail (Shop)
         </a>
 
         <!-- Products and Stock (Blueprint Section 6 & 8) -->
@@ -91,41 +100,35 @@
         <a class="nav-link" data-tab="products" onclick="switchTab('products')">
           <span>🍞</span> Products
         </a>
-        <a class="nav-link" data-tab="inventory" onclick="switchTab('inventory')">
-          <span>📋</span> Stock by location (Factory, Shop)
+        <a class="nav-link" id="navInventoryLink" data-tab="inventory" onclick="switchTab('inventory')">
+          <span>📋</span> <span id="navInventoryLabel">Stock & Inventory</span>
         </a>
-        <a class="nav-link owner-only" data-tab="transfers" onclick="switchTab('transfers')">
+        <a class="nav-link owner-only" id="navTransfersLink" data-tab="transfers" onclick="switchTab('transfers')">
           <span>🔄</span> Transfers
         </a>
 
-        <!-- Customers and Prices (Blueprint Section 6, 7 & 15.9: Owner Only) -->
+        <!-- Customers and Prices (Owner Only: Wholesale + Retail) -->
         <div class="sidebar-section-title owner-only">Customers and Prices</div>
-        <a class="nav-link owner-only" data-tab="section-factory" onclick="openSectionPage('factory')">
-          <span>🏭</span> Factory
-        </a>
-        <a class="nav-link owner-only" data-tab="section-shopkeeper" onclick="openSectionPage('shopkeeper')">
-          <span>🏬</span> Shopkeepers
+        <a class="nav-link owner-only" data-tab="section-wholesale" onclick="openSectionPage('wholesale')">
+          <span>🏬</span> Wholesale
         </a>
         <a class="nav-link owner-only" data-tab="section-regular" onclick="openSectionPage('regular')">
-          <span>🥖</span> Regular (Shop)
+          <span>🥖</span> Retail (Shop)
         </a>
         <a class="nav-link owner-only" data-tab="price-log" onclick="switchTab('price-log')">
           <span>📝</span> Price Change Log
         </a>
 
-        <!-- Billing and Reports (Blueprint Section 6 & 9) -->
+        <!-- Billing and Reports (Owner Only) -->
         <div class="sidebar-section-title">Billing and Reports</div>
-        <a class="nav-link owner-only" data-tab="reports-factory" onclick="switchReportsSection('factory')">
-          <span>🏭</span> Factory
-        </a>
-        <a class="nav-link owner-only" data-tab="reports-shopkeeper" onclick="switchReportsSection('shopkeeper')">
-          <span>🏬</span> Shopkeepers
+        <a class="nav-link owner-only" data-tab="reports-wholesale" onclick="switchReportsSection('wholesale')">
+          <span>🏬</span> Wholesale
         </a>
         <a class="nav-link owner-only" data-tab="reports-regular" onclick="switchReportsSection('regular')">
-          <span>🥖</span> Regular (Shop)
+          <span>🥖</span> Retail (Shop)
         </a>
         <a class="nav-link owner-only" data-tab="reports" onclick="switchReportsSection('all')">
-          <span>📈</span> All sections combined
+          <span>📈</span> All combined
         </a>
 
         <!-- Other Operations (Blueprint Section 6) -->
@@ -139,7 +142,7 @@
         <a class="nav-link" data-tab="notifications" onclick="switchTab('notifications')">
           <span>🔔</span> Notifications
         </a>
-        <a class="nav-link" data-tab="qr" href="/api/admin/qr/poster" target="_blank">
+        <a class="nav-link" data-tab="qr" href="javascript:void(0)" onclick="openQrPoster()">
           <span>📱</span> QR code
         </a>
         <a class="nav-link owner-only" data-tab="settings" onclick="switchTab('settings')">
@@ -147,7 +150,9 @@
         </a>
 
         <!-- Hidden legacy tab compatibility -->
-        <a class="nav-link owner-only" data-tab="wholesale" onclick="openSectionPage('shopkeeper')" style="display:none;"></a>
+        <a class="nav-link owner-only legacy-hidden" data-tab="wholesale" onclick="openSectionPage('wholesale')" style="display:none;"></a>
+        <a class="nav-link owner-only legacy-hidden" data-tab="section-factory" onclick="openSectionPage('factory')" style="display:none;"></a>
+        <a class="nav-link owner-only legacy-hidden" data-tab="section-shopkeeper" onclick="openSectionPage('shopkeeper')" style="display:none;"></a>
       </nav>
 
       <div class="sidebar-footer">
@@ -156,7 +161,7 @@
             <div class="user-name" id="currentUserName">Head Baker</div>
             <span class="user-role-badge role-owner" id="currentUserRole">OWNER</span>
           </div>
-          <button class="btn-logout" title="Sign Out" onclick="logoutAdmin()">🚪</button>
+          <button class="btn-logout" title="Sign Out" onclick="logoutAdmin()">🚪 Sign Out</button>
         </div>
       </div>
     </aside>
@@ -165,9 +170,13 @@
     <div class="main-wrapper">
       <header class="topbar">
         <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileSidebar()" aria-label="Open menu">☰</button>
           <h2 class="topbar-title" id="pageTitle">Operations Dashboard</h2>
         </div>
         <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnInstallPwa" style="display:none;" onclick="installAdminPwa()">
+            <span>📲</span> Install App
+          </button>
           <button class="btn btn-secondary btn-sm" onclick="switchTab('pos')">
             <span>⚡</span> Quick POS Sale
           </button>
@@ -177,6 +186,9 @@
           <a href="/" target="_blank" class="btn btn-outline btn-sm">
             <span>🌐</span> Customer Storefront
           </a>
+          <button class="btn btn-danger btn-sm" onclick="logoutAdmin()" id="btnTopbarLogout">
+            <span>🚪</span> Sign Out
+          </button>
         </div>
       </header>
 
@@ -267,9 +279,8 @@
                 </select>
                 <select id="orderSectionFilter" class="form-select" style="width: auto;" onchange="loadOrders()">
                   <option value="All">All Sections</option>
-                  <option value="factory">Factory</option>
-                  <option value="shopkeeper">Shopkeepers</option>
-                  <option value="regular">Regular (Shop)</option>
+                  <option value="wholesale">Wholesale</option>
+                  <option value="regular">Retail (Shop)</option>
                 </select>
                 <select id="orderChannelFilter" class="form-select" style="width: auto;" onchange="loadOrders()">
                   <option value="All">All Channels</option>
@@ -383,8 +394,8 @@
                   <tr>
                     <th>Product</th>
                     <th>Category</th>
-                    <th>Factory Stock (pcs)</th>
-                    <th>Shop Stock (pcs)</th>
+                    <th class="dual-stock-col">Factory Stock (pcs)</th>
+                    <th class="dual-stock-col">Shop Stock (pcs)</th>
                     <th>Total / Status</th>
                     <th>Quick Actions</th>
                   </tr>
@@ -656,17 +667,15 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Mobile Number</th>
-                      <th>Name / Shop</th>
-                      <th>Special Price List</th>
+                      <th>Customer / Mobile</th>
+                      <th>Special Price List (Click Tag to Edit)</th>
                       <th>Custom Products</th>
-                      <th>Last Order</th>
-                      <th>Login Status</th>
+                      <th>Status</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody id="sectionSpecialCustomersTbody">
-                    <tr><td colspan="7" style="text-align: center; padding: 20px;">Loading special accounts...</td></tr>
+                    <tr><td colspan="5" style="text-align: center; padding: 20px;">Loading special accounts...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -738,9 +747,12 @@
              ============================================== -->
         <section id="tab-invoices" class="tab-pane" style="display:none;">
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap:wrap; gap:10px;">
               <h3 class="card-title">Computer-Generated Tax Invoices (Sequential, No Gaps)</h3>
-              <button class="btn btn-secondary btn-sm" onclick="loadInvoices()">🔄 Refresh</button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm owner-only" onclick="downloadInvoicesZip()">📦 Download All Invoices (ZIP)</button>
+                <button class="btn btn-secondary btn-sm" onclick="loadInvoices()">🔄 Refresh</button>
+              </div>
             </div>
             <div class="table-responsive">
               <table class="data-table">
@@ -774,12 +786,15 @@
                 <small style="color:var(--muted);" id="reportsPeriodDesc">Weekly starts Monday • Monthly calendar month • Custom range</small>
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-primary btn-sm" onclick="downloadInvoicesZip()">
+                  <span>📦</span> All Invoices (ZIP)
+                </button>
                 <button class="btn btn-success btn-sm" onclick="downloadConsolidatedCSV()">
                   <span>📥</span> Consolidated CSV
                 </button>
-                <a href="/api/admin/qr/poster" target="_blank" class="btn btn-outline btn-sm">
+                <button type="button" class="btn btn-outline btn-sm" onclick="openQrPoster()">
                   <span>🖨️</span> Counter QR Poster (PDF)
-                </a>
+                </button>
               </div>
             </div>
             <div class="card-body">
@@ -787,10 +802,9 @@
                 <div class="form-group" style="margin-bottom:0;">
                   <label style="font-size:0.8rem;">Section</label>
                   <select id="reportSectionSelect" class="form-select" style="padding:6px 10px;" onchange="loadReports()">
-                    <option value="all">All Sections Combined</option>
-                    <option value="factory">Factory Section</option>
-                    <option value="shopkeeper">Shopkeepers Section</option>
-                    <option value="regular">Regular (Shop) Section</option>
+                    <option value="all">All Combined</option>
+                    <option value="wholesale">Wholesale</option>
+                    <option value="regular">Retail (Shop)</option>
                   </select>
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
@@ -864,6 +878,50 @@
         </section>
 
         <!-- ==============================================
+             TAB 7.5: NOTIFICATIONS & FAILURE LOG
+             ============================================== -->
+        <section id="tab-notifications" class="tab-pane" style="display:none;">
+          <div class="card" style="margin-bottom: 20px;">
+            <div class="card-header">
+              <h3 class="card-title">Order & Stock Alert Controls</h3>
+              <button class="btn btn-secondary btn-sm" onclick="loadNotifications()">🔄 Refresh</button>
+            </div>
+            <div class="card-body">
+              <p style="color:var(--muted); margin-bottom:14px;">
+                Test WhatsApp, Email, and App Push notifications, and inspect any failed delivery attempts.
+              </p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="sendTestNotification('whatsapp')">📲 Test WhatsApp Alert</button>
+                <button class="btn btn-secondary btn-sm" onclick="sendTestNotification('email')">📧 Test Email Alert</button>
+                <button class="btn btn-outline btn-sm" onclick="sendTestNotification('push')">🔔 Test Push Alert</button>
+              </div>
+              <div id="notifTestResult" style="margin-top:12px; font-size:0.88rem; color:var(--success); font-weight:600;"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Failed Notification Log</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Channel</th>
+                    <th>Order No</th>
+                    <th>Error / Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="notifFailuresTbody">
+                  <tr><td colspan="4" style="text-align:center; padding:20px;">Loading notification log...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==============================================
              TAB 8: SETTINGS & STAFF (Owner Only)
              ============================================== -->
         <section id="tab-settings" class="tab-pane owner-only-pane" style="display:none;">
@@ -890,7 +948,7 @@
                   <label>Cart Hold Reservation Duration (Minutes)</label>
                   <input type="number" id="settingHoldMinutes" class="form-input" min="1" max="60" value="10" required>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="form-grid-2">
                   <div class="form-group">
                     <label>Week Start Day (Weekly Reports)</label>
                     <select id="settingWeekStartDay" class="form-select">
@@ -901,8 +959,8 @@
                   <div class="form-group">
                     <label>Separate Shop & Factory Stock</label>
                     <select id="settingSeparateShopStock" class="form-select">
-                      <option value="true" selected>ON (Factory & Shop tracked separately)</option>
-                      <option value="false">OFF (Single combined stock pool)</option>
+                      <option value="false" selected>OFF (Single combined stock pool)</option>
+                      <option value="true">ON (Factory & Shop tracked separately)</option>
                     </select>
                   </div>
                 </div>
@@ -967,10 +1025,13 @@
             <label>SKU / Product Code *</label>
             <input type="text" id="modalProductCode" class="form-input" placeholder="PB-SOURDOUGH-12" required>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-grid-2">
             <div class="form-group">
               <label>Category *</label>
               <select id="modalProductCategory" class="form-select" required>
+                <option value="Pav">Pav</option>
+                <option value="Kulcha">Kulcha</option>
+                <option value="Sub & Loaves">Sub & Loaves</option>
                 <option value="Pizza bases">Pizza bases</option>
                 <option value="Burger bases">Burger bases</option>
                 <option value="Bread">Bread</option>
@@ -981,7 +1042,7 @@
               <input type="text" id="modalProductPackSize" class="form-input" placeholder="Pack of 2" required>
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-grid-2">
             <div class="form-group">
               <label>Retail Price (₹) *</label>
               <input type="number" id="modalProductRetailPrice" class="form-input" min="1" step="0.5" required>
@@ -991,7 +1052,7 @@
               <input type="number" id="modalProductWholesalePrice" class="form-input" min="1" step="0.5" required>
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-grid-2">
             <div class="form-group">
               <label>Initial / Current Stock *</label>
               <input type="number" id="modalProductStock" class="form-input" min="0" required>
@@ -1003,7 +1064,7 @@
           </div>
           <div class="form-group">
             <label>Product Photo / Image Path</label>
-            <input type="text" id="modalProductImage" class="form-input" placeholder="/images/sourdough-pizza-base.jpg" value="/images/sourdough-pizza-base.jpg">
+            <input type="text" id="modalProductImage" class="form-input" placeholder="/images/normal-white-loaf.jpg" value="/images/normal-white-loaf.jpg">
             <small style="color: var(--muted);">Supports camera photo capture from phone app or local file URL.</small>
           </div>
           <div class="form-group">
@@ -1155,9 +1216,8 @@
           <div class="form-group">
             <label>Customer Section *</label>
             <select id="modalCustomerSection" class="form-select" required onchange="onSectionChangeInModal()">
-              <option value="factory">Factory Section (Direct bulk buyers)</option>
-              <option value="shopkeeper">Shopkeepers Section (Area resellers)</option>
-              <option value="regular">Regular (Shop) Section (Public / Retail)</option>
+              <option value="wholesale">Wholesale (Shopkeepers & Bulk Buyers)</option>
+              <option value="regular">Retail (Shop) (Public / VIP)</option>
             </select>
           </div>
 
@@ -1182,7 +1242,7 @@
             <textarea id="modalCustomerAddress" class="form-textarea" rows="2" placeholder="Street address, City, Landmark"></textarea>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-grid-2">
             <div class="form-group">
               <label>GSTIN (Optional)</label>
               <input type="text" id="modalCustomerGstin" class="form-input" placeholder="29ABCDE1234F1Z5">
@@ -1213,7 +1273,7 @@
       </div>
       <div class="modal-body">
         <input type="hidden" id="editCustId">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
+        <div class="form-grid-2" style="margin-bottom:16px;">
           <div class="form-group" style="margin-bottom:0;">
             <label>Customer Name *</label>
             <input type="text" id="editCustName" class="form-input">

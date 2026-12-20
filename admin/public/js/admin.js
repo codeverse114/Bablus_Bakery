@@ -9,6 +9,54 @@ let currentInventory = [];
 let posCart = [];
 let posPaymentMode = 'Cash';
 
+let deferredPwaPrompt = null;
+
+// Register Service Worker & PWA Install Prompt for Admin Ops
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const installBtn = document.getElementById('btnInstallPwa');
+  if (installBtn) installBtn.style.display = 'inline-flex';
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  const installBtn = document.getElementById('btnInstallPwa');
+  if (installBtn) installBtn.style.display = 'none';
+});
+
+async function installAdminPwa() {
+  if (!deferredPwaPrompt) {
+    alert('To install: open your browser menu (⋮ or Share) and tap "Add to Home Screen".');
+    return;
+  }
+  deferredPwaPrompt.prompt();
+  await deferredPwaPrompt.userChoice;
+  deferredPwaPrompt = null;
+  const installBtn = document.getElementById('btnInstallPwa');
+  if (installBtn) installBtn.style.display = 'none';
+}
+
+function toggleMobileSidebar() {
+  const sidebar = document.getElementById('adminSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (sidebar) sidebar.classList.toggle('open');
+  if (backdrop) backdrop.classList.toggle('open');
+}
+
+function closeMobileSidebar() {
+  const sidebar = document.getElementById('adminSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (sidebar) sidebar.classList.remove('open');
+  if (backdrop) backdrop.classList.remove('open');
+}
+
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
   const savedToken = localStorage.getItem('bb_admin_token');
@@ -91,6 +139,17 @@ function showLoginView() {
   document.getElementById('appShell').style.display = 'none';
 }
 
+async function ensureProductsLoaded() {
+  if (currentProducts.length > 0) return;
+  try {
+    const res = await fetch(`${API_BASE}/products`, { headers: getAuthHeaders() });
+    const data = await res.json();
+    if (data.success && Array.isArray(data.products)) {
+      currentProducts = data.products;
+    }
+  } catch (e) {}
+}
+
 function enterAppShell() {
   document.getElementById('loginView').style.display = 'none';
   document.getElementById('appShell').style.display = 'flex';
@@ -103,9 +162,11 @@ function enterAppShell() {
   // Role-based UI gating (Security Rule 2 & Test X7)
   const isOwner = currentUser.role === 'owner';
   document.querySelectorAll('.owner-only').forEach(el => {
+    if (el.classList.contains('legacy-hidden')) return;
     el.style.display = isOwner ? 'flex' : 'none';
   });
 
+  ensureProductsLoaded();
   switchTab('dashboard');
 }
 
@@ -113,6 +174,7 @@ function enterAppShell() {
 // TAB SWITCHING
 // ==========================================
 function switchTab(tabId, filterArg = null) {
+  closeMobileSidebar();
   // If staff tries to click an owner-only tab, deny (Blueprint Section 15.9)
   if (['wholesale', 'reports', 'settings', 'transfers', 'price-log'].includes(tabId) && currentUser.role !== 'owner') {
     alert('Access Denied: Restricted to Owner role only.');
@@ -146,6 +208,7 @@ function switchTab(tabId, filterArg = null) {
     'price-log': 'Price & MOQ Change Audit Log',
     products: 'Products & Recipe Catalog',
     invoices: 'Tax Invoices Registry (Sequential, No Gaps)',
+    notifications: 'Notifications & Alert Diagnostics',
     wholesale: 'Wholesale B2B Clients & Custom Pricing',
     reports: 'Sectioned Sales & Billing Reports',
     settings: 'Bakery Configuration & Staff'
@@ -160,6 +223,7 @@ function switchTab(tabId, filterArg = null) {
   if (tabId === 'price-log') loadPriceLog();
   if (tabId === 'products') loadProducts();
   if (tabId === 'invoices') loadInvoices();
+  if (tabId === 'notifications') loadNotifications();
   if (tabId === 'wholesale') loadWholesaleClients();
   if (tabId === 'reports') loadReports();
   if (tabId === 'settings') loadSettings();
@@ -168,12 +232,32 @@ function switchTab(tabId, filterArg = null) {
 // ==========================================
 // 1. DASHBOARD
 // ==========================================
+let useSeparateShopStockFlag = false;
+
+function syncSeparateStockUI(useSeparate) {
+  useSeparateShopStockFlag = Boolean(useSeparate);
+  const isOwner = currentUser && currentUser.role === 'owner';
+  const transfersLink = document.getElementById('navTransfersLink');
+  if (transfersLink) {
+    transfersLink.style.display = (isOwner && useSeparate) ? 'flex' : 'none';
+  }
+  const invLabel = document.getElementById('navInventoryLabel');
+  if (invLabel) {
+    invLabel.textContent = useSeparate ? 'Stock by location (Factory, Shop)' : 'Stock & Inventory';
+  }
+  document.querySelectorAll('.dual-stock-col').forEach(el => {
+    el.style.display = useSeparate ? '' : 'none';
+  });
+}
+
 async function loadDashboard() {
   try {
     const res = await fetch(`${API_BASE}/dashboard`, { headers: getAuthHeaders() });
     if (res.status === 401) return logoutAdmin();
     const data = await res.json();
     if (!data.success) return;
+
+    syncSeparateStockUI(Boolean(data.use_separate_shop_stock));
 
     const m = data.metrics;
     document.getElementById('metricTodayOrders').textContent = m.today_orders;
@@ -242,9 +326,12 @@ async function loadOrders() {
     tbody.innerHTML = data.orders.map(order => {
       const itemsDesc = (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', ');
       const nextStatus = getNextOrderStatus(order.status);
-      const secName = (order.section || (order.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toUpperCase();
+      const rawSec = (order.section || (order.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toLowerCase();
+      const secName = (rawSec === 'factory' || rawSec === 'shopkeeper') ? 'WHOLESALE' : 'RETAIL';
       const listLabel = order.price_list_id ? `Special (${order.price_list_id})` : 'Standard';
-      const stockLocLabel = order.stock_location_id === 'loc-factory' ? '🏭 Factory' : '🏪 Shop';
+      const stockLocLabel = useSeparateShopStockFlag
+        ? ` • ${order.stock_location_id === 'loc-factory' ? '🏭 Factory' : '🏪 Shop'}`
+        : '';
 
       return `
         <tr>
@@ -258,10 +345,10 @@ async function loadOrders() {
             ${order.customer?.mobile ? `<a href="tel:${order.customer.mobile}" style="color:var(--primary); font-size:0.85rem;">📞 +91 ${order.customer.mobile}</a>` : '—'}
           </td>
           <td>
-            <span class="badge badge-channel ${(order.section || order.channel || '').toLowerCase()}">
+            <span class="badge badge-channel ${rawSec === 'regular' ? 'regular' : 'shopkeeper'}">
               ${secName}
             </span>
-            <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${listLabel} • ${stockLocLabel}</div>
+            <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${listLabel}${stockLocLabel}</div>
           </td>
           <td style="max-width: 240px; font-size: 0.85rem;">
             ${itemsDesc}
@@ -279,9 +366,9 @@ async function loadOrders() {
           </td>
           <td>
             <div style="display:flex; flex-direction:column; gap:4px;">
-              <a href="/api/admin/orders/${order.orderNo}/packing-slip" target="_blank" class="btn btn-outline btn-sm">
+              <button type="button" onclick="openPackingSlip('${order.orderNo}')" class="btn btn-outline btn-sm">
                 🖨️ Packing Slip
-              </a>
+              </button>
               <a href="/api/invoices/${order.orderNo}" target="_blank" class="btn btn-outline btn-sm">
                 📄 Tax Invoice
               </a>
@@ -350,7 +437,7 @@ function renderPosCatalog() {
   grid.innerHTML = filtered.map(p => `
     <div class="pos-product-card" onclick="addToPosCart('${p.id}')">
       <div>
-        <img src="${p.image}" class="pos-product-img" onerror="this.src='/images/sourdough-pizza-base.jpg'" alt="${p.name}">
+        <img src="${p.image}" class="pos-product-img" onerror="this.src='/images/normal-white-loaf.jpg'" alt="${p.name}">
         <div class="pos-product-name">${p.name}</div>
         <div class="pos-product-stock">Stock: ${p.stock} units</div>
       </div>
@@ -505,24 +592,28 @@ async function loadInventory() {
     const res = await fetch(`${API_BASE}/inventory`, { headers: getAuthHeaders() });
     const data = await res.json();
     currentInventory = data.inventory || [];
+    const separateStock = Boolean(data.use_separate_shop_stock);
+    syncSeparateStockUI(separateStock);
 
     const tbody = document.getElementById('inventoryTbody');
     tbody.innerHTML = currentInventory.map(item => `
       <tr>
         <td><strong>${item.name}</strong><div style="font-size:0.75rem; color:var(--muted);">${item.pack_size}</div></td>
         <td>${item.category}</td>
-        <td>${item.factory_stock !== null && item.factory_stock !== undefined ? `<strong>${item.factory_stock}</strong> pcs` : '<span style="color:var(--muted);">Restricted</span>'}</td>
-        <td><strong>${item.shop_stock !== undefined ? item.shop_stock : item.stock}</strong> pcs</td>
+        ${separateStock ? `
+          <td>${item.factory_stock !== null && item.factory_stock !== undefined ? `<strong>${item.factory_stock}</strong> pcs` : '<span style="color:var(--muted);">Restricted</span>'}</td>
+          <td><strong>${item.shop_stock !== undefined ? item.shop_stock : item.stock}</strong> pcs</td>
+        ` : ''}
         <td>
-          <div><strong style="font-size:1.05rem;">${item.stock}</strong> total</div>
+          <div><strong style="font-size:1.05rem;">${item.stock}</strong> units</div>
           <span class="badge badge-${item.status.toLowerCase().replace(/\s+/g, '-')}">
             ${item.status}
           </span>
         </td>
         <td>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-success btn-sm" onclick="openRestockModal('${item.id}', '${item.name}')">+ Restock</button>
-            <button class="btn btn-outline btn-sm" onclick="openAdjustModal('${item.id}', '${item.name}', ${item.stock})">Adjust / Discrepancy</button>
+            <button class="btn btn-success btn-sm" onclick="openRestockModal('${item.id}')">+ Restock</button>
+            <button class="btn btn-outline btn-sm" onclick="openAdjustModal('${item.id}')">Adjust / Discrepancy</button>
           </div>
         </td>
       </tr>
@@ -563,7 +654,9 @@ async function loadInventoryLog() {
   }
 }
 
-function openRestockModal(productId, productName) {
+function openRestockModal(productId, productNameArg = '') {
+  const item = currentInventory.find(i => i.id === productId);
+  const productName = item ? item.name : productNameArg;
   document.getElementById('restockProductId').value = productId;
   document.getElementById('restockProductName').textContent = `Adding fresh bakery stock for: ${productName}`;
   document.getElementById('restockQuantity').value = '';
@@ -595,7 +688,10 @@ async function submitRestock(e) {
   }
 }
 
-function openAdjustModal(productId, productName, currentStock) {
+function openAdjustModal(productId, productNameArg = '', currentStockArg = 0) {
+  const item = currentInventory.find(i => i.id === productId);
+  const productName = item ? item.name : productNameArg;
+  const currentStock = item ? item.stock : currentStockArg;
   document.getElementById('adjustProductId').value = productId;
   document.getElementById('adjustProductName').textContent = `Correct physical count for: ${productName} (Current: ${currentStock})`;
   document.getElementById('adjustNewStock').value = currentStock;
@@ -645,7 +741,7 @@ async function loadProducts() {
     tbody.innerHTML = currentProducts.map(p => `
       <tr>
         <td>
-          <img src="${p.image}" onerror="this.src='/images/sourdough-pizza-base.jpg'" style="width:48px; height:48px; object-fit:cover; border-radius:4px;" alt="${p.name}">
+          <img src="${p.image}" onerror="this.src='/images/normal-white-loaf.jpg'" style="width:48px; height:48px; object-fit:cover; border-radius:4px;" alt="${p.name}">
         </td>
         <td><code>${p.code || p.id}</code></td>
         <td><strong>${p.name}</strong></td>
@@ -695,13 +791,13 @@ function openAddProductModal() {
   document.getElementById('modalProductId').value = '';
   document.getElementById('modalProductName').value = '';
   document.getElementById('modalProductCode').value = '';
-  document.getElementById('modalProductCategory').value = 'Pizza bases';
-  document.getElementById('modalProductPackSize').value = 'Pack of 2';
-  document.getElementById('modalProductRetailPrice').value = '180';
-  document.getElementById('modalProductWholesalePrice').value = '130';
+  document.getElementById('modalProductCategory').value = 'Pav';
+  document.getElementById('modalProductPackSize').value = 'Pack of 6 pcs';
+  document.getElementById('modalProductRetailPrice').value = '60';
+  document.getElementById('modalProductWholesalePrice').value = '60';
   document.getElementById('modalProductStock').value = '100';
-  document.getElementById('modalProductMoq').value = '10';
-  document.getElementById('modalProductImage').value = '/images/sourdough-pizza-base.jpg';
+  document.getElementById('modalProductMoq').value = '1';
+  document.getElementById('modalProductImage').value = '/images/normal-white-loaf.jpg';
   document.getElementById('modalProductDescription').value = '';
   document.getElementById('productModal').style.display = 'flex';
 }
@@ -969,16 +1065,116 @@ async function loadReports() {
   }
 }
 
+async function triggerAuthenticatedDownload(url, fallbackFilename) {
+  try {
+    const res = await fetch(url, { headers: getAuthHeaders() });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      alert(errData.error || 'Failed to download file.');
+      return;
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = fallbackFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+  } catch (err) {
+    alert('Download failed: ' + err.message);
+  }
+}
+
 function downloadConsolidatedCSV() {
-  const token = localStorage.getItem('bb_admin_token') || '';
   const startDate = document.getElementById('reportStartDate')?.value || '';
   const endDate = document.getElementById('reportEndDate')?.value || '';
-  window.open(`${API_BASE}/reports/monthly?format=csv&startDate=${startDate}&endDate=${endDate}&authorization=Bearer ${token}`, '_blank');
+  triggerAuthenticatedDownload(
+    `${API_BASE}/reports/monthly?format=csv&startDate=${startDate}&endDate=${endDate}`,
+    `Consolidated-Report-${startDate || 'All'}.csv`
+  );
 }
 
 function downloadInvoicesZip() {
-  const token = localStorage.getItem('bb_admin_token') || '';
-  window.open(`${API_BASE}/reports/invoices.zip?authorization=Bearer ${token}`, '_blank');
+  triggerAuthenticatedDownload(`${API_BASE}/reports/invoices.zip`, 'Invoices-All.zip');
+}
+
+async function openAuthenticatedPdf(url, fallbackFilename) {
+  try {
+    const res = await fetch(url, { headers: getAuthHeaders() });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      alert(errData.error || 'Failed to load PDF.');
+      return;
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const win = window.open(objUrl, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  } catch (err) {
+    alert('Failed to open PDF: ' + err.message);
+  }
+}
+
+function openPackingSlip(orderNo) {
+  openAuthenticatedPdf(`${API_BASE}/orders/${orderNo}/packing-slip`, `PackingSlip-${orderNo}.pdf`);
+}
+
+function openQrPoster() {
+  openAuthenticatedPdf(`${API_BASE}/qr/poster`, 'BackreyBases-Counter-QR-Poster.pdf');
+}
+
+async function loadNotifications() {
+  const tbody = document.getElementById('notifFailuresTbody');
+  if (!tbody) return;
+  try {
+    const res = await fetch(`${API_BASE}/notifications/failures`, { headers: getAuthHeaders() });
+    const data = await res.json();
+    const failures = data.failures || [];
+    tbody.innerHTML = failures.length ? failures.map(f => `
+      <tr>
+        <td style="font-size:0.82rem; color:var(--muted);">${f.timestamp ? new Date(f.timestamp).toLocaleString() : '—'}</td>
+        <td><span class="badge" style="background:#FAF6F0;">${f.channel || '—'}</span></td>
+        <td><strong>${f.orderNo || '—'}</strong></td>
+        <td style="color:var(--danger); font-size:0.85rem;">${f.error || 'Failed'}</td>
+      </tr>
+    `).join('') : '<tr><td colspan="4" style="text-align:center; padding:20px; color:var(--muted);">No notification delivery failures recorded.</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:20px; color:var(--danger);">Error loading log: ${err.message}</td></tr>`;
+  }
+}
+
+async function sendTestNotification(channel) {
+  const statusEl = document.getElementById('notifTestResult');
+  if (statusEl) statusEl.textContent = `Sending test ${channel} alert...`;
+  try {
+    const res = await fetch(`${API_BASE}/notifications/test`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ channel })
+    });
+    const data = await res.json();
+    if (statusEl) {
+      statusEl.style.color = data.success ? 'var(--success)' : 'var(--danger)';
+      statusEl.textContent = data.success
+        ? `✓ Test ${channel} notification logged (${data.alert?.status || 'sent'}).`
+        : (data.error || 'Failed to send test notification.');
+    }
+    loadNotifications();
+  } catch (err) {
+    if (statusEl) {
+      statusEl.style.color = 'var(--danger)';
+      statusEl.textContent = 'Error sending test notification: ' + err.message;
+    }
+  }
 }
 
 // ==========================================
@@ -1041,6 +1237,7 @@ async function saveSettings(e) {
       alert(data.error || 'Failed to update settings');
       return;
     }
+    syncSeparateStockUI(Boolean(payload.use_separate_shop_stock));
     alert('Settings saved successfully.');
   } catch (err) {
     alert('Server error saving settings');
@@ -1114,15 +1311,25 @@ function closeModal(modalId) {
 // =========================================================================
 // BLUEPRINT ADDENDUM: SECTIONS (FACTORY, SHOPKEEPERS, REGULAR) LOGIC
 // =========================================================================
-let currentActiveSection = 'factory';
+let currentActiveSection = 'wholesale';
 let currentActiveInnerTab = 'Standard';
 
+function getStandardListIdForSection(sec) {
+  if (sec === 'wholesale' || sec === 'shopkeeper') return 'pl-shp-std';
+  if (sec === 'factory') return 'pl-fac-std';
+  return 'pl-reg-std';
+}
+
 function openSectionPage(section) {
+  closeMobileSidebar();
   currentActiveSection = section.toLowerCase();
-  
+  const navTabKey = (currentActiveSection === 'factory' || currentActiveSection === 'shopkeeper')
+    ? 'section-wholesale'
+    : `section-${currentActiveSection}`;
+
   // Highlight sidebar
   document.querySelectorAll('.nav-link').forEach(link => {
-    link.classList.toggle('active', link.getAttribute('data-tab') === `section-${currentActiveSection}`);
+    link.classList.toggle('active', link.getAttribute('data-tab') === navTabKey);
   });
 
   // Show section console tab pane
@@ -1131,15 +1338,17 @@ function openSectionPage(section) {
   });
 
   const sectionLabels = {
+    wholesale: 'Wholesale Section (Shopkeepers & Bulk Buyers)',
     factory: 'Factory Section (Direct Bulk Buyers)',
     shopkeeper: 'Shopkeepers Section (Area Resellers)',
-    regular: 'Regular (Shop) Section (Retail Public)'
+    regular: 'Retail (Shop) Section (Public & VIP)'
   };
 
   const badgeLabels = {
+    wholesale: 'WHOLESALE SECTION',
     factory: 'FACTORY SECTION',
     shopkeeper: 'SHOPKEEPERS SECTION',
-    regular: 'REGULAR (SHOP) SECTION'
+    regular: 'RETAIL (SHOP) SECTION'
   };
 
   document.getElementById('sectionBadge').textContent = badgeLabels[currentActiveSection] || 'CUSTOMER SECTION';
@@ -1172,7 +1381,8 @@ async function loadSectionStandardPrices() {
   tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px;">Loading standard price list...</td></tr>';
 
   try {
-    const stdListId = `pl-${currentActiveSection.slice(0, 3)}-std`;
+    await ensureProductsLoaded();
+    const stdListId = getStandardListIdForSection(currentActiveSection);
     const res = await fetch(`${API_BASE}/price-lists/${stdListId}`, { headers: getAuthHeaders() });
     const data = await res.json();
 
@@ -1243,6 +1453,7 @@ async function saveInlinePrice(listId, productId, unit, packSize) {
       method: 'PUT',
       headers: getAuthHeaders(),
       body: JSON.stringify({
+        syncWholesale: currentActiveSection === 'wholesale',
         items: [{
           product_id: productId,
           price,
@@ -1265,37 +1476,35 @@ async function saveInlinePrice(listId, productId, unit, packSize) {
 
 async function loadSectionSpecialCustomers() {
   const tbody = document.getElementById('sectionSpecialCustomersTbody');
-  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 20px;">Loading special accounts...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px;">Loading special accounts...</td></tr>';
 
   try {
     const res = await fetch(`${API_BASE}/sections/${currentActiveSection}/customers`, { headers: getAuthHeaders() });
     const data = await res.json();
 
     if (!res.ok || !data.success) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--danger);">${data.error || 'Failed to load'}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--danger);">${data.error || 'Failed to load'}</td></tr>`;
       return;
     }
 
     const specialCustomers = (data.customers || []).filter(c => c.price_list_id);
     if (!specialCustomers.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--muted);">No customers currently assigned to a Special price list. Click "Add Customer to Special" above.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--muted);">No customers currently assigned to a Special price list. Click "Add Customer to Special" above.</td></tr>';
       return;
     }
 
     tbody.innerHTML = specialCustomers.map(c => `
       <tr>
-        <td><strong>${c.mobile}</strong></td>
         <td>
-          <div style="font-weight:600;">${c.name}</div>
-          <div style="font-size:0.78rem; color:var(--muted);">${c.shop_name || 'Individual'}</div>
+          <div style="font-weight:700;">${c.name}</div>
+          <div style="font-size:0.78rem; color:var(--muted);">📞 ${c.mobile}${c.shop_name ? ` • ${c.shop_name}` : ''}</div>
         </td>
         <td>
-          <span class="badge" style="background:#FEF3C7; color:#92400E; font-weight:700;">
-            ⭐ ${c.price_list_name || 'Special List'}
-          </span>
+          <button type="button" class="badge" onclick="openEditCustomerSpecialModal('${c.id}')" title="Click to edit custom prices" style="background:#FEF3C7; color:#92400E; font-weight:700; border:1px solid #FCD34D; cursor:pointer;">
+            ⭐ ${c.price_list_name || 'Special List'} ✏️
+          </button>
         </td>
         <td><strong>${c.custom_price_count || 'Custom'} items</strong></td>
-        <td>${c.last_order_date ? new Date(c.last_order_date).toLocaleDateString() : 'Never'}</td>
         <td>
           <span class="badge ${c.is_active ? 'badge-in-stock' : 'badge-out-of-stock'}">
             ${c.is_active ? 'Active' : 'Deactivated'}
@@ -1303,14 +1512,14 @@ async function loadSectionSpecialCustomers() {
         </td>
         <td>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="openEditCustomerSpecialModal('${c.id}')">Edit / Custom Prices</button>
-            <button class="btn btn-outline btn-sm" onclick="moveCustomerList('${c.id}', null)">Revert to Standard</button>
+            <button class="btn btn-primary btn-sm" onclick="openEditCustomerSpecialModal('${c.id}')">✏️ Edit Prices</button>
+            <button class="btn btn-outline btn-sm" onclick="moveCustomerList('${c.id}', null)">Revert</button>
           </div>
         </td>
       </tr>
     `).join('');
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--danger);">${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--danger);">${err.message}</td></tr>`;
   }
 }
 
@@ -1341,9 +1550,9 @@ async function loadSectionCustomers() {
           <div style="font-size:0.78rem; color:var(--muted);">${c.shop_name || c.address || '—'}</div>
         </td>
         <td>
-          <span class="badge" style="background:${c.price_list_id ? '#FEF3C7' : '#EFF6FF'}; color:${c.price_list_id ? '#92400E' : '#1E40AF'}; font-weight:700;">
-            ${c.price_list_id ? '⭐ Special' : 'Standard'}
-          </span>
+          <button type="button" class="badge" onclick="openEditCustomerSpecialModal('${c.id}')" title="Click to edit custom prices" style="background:${c.price_list_id ? '#FEF3C7' : '#EFF6FF'}; color:${c.price_list_id ? '#92400E' : '#1E40AF'}; font-weight:700; border:none; cursor:pointer;">
+            ${c.price_list_id ? '⭐ Special ✏️' : 'Standard'}
+          </button>
         </td>
         <td>${c.total_orders || 0}</td>
         <td><strong>₹${(c.total_spend || 0).toLocaleString()}</strong></td>
@@ -1358,7 +1567,7 @@ async function loadSectionCustomers() {
             <button class="btn btn-primary btn-sm" onclick="openEditCustomerSpecialModal('${c.id}')">Edit</button>
             ${c.price_list_id 
               ? `<button class="btn btn-outline btn-sm" onclick="moveCustomerList('${c.id}', null)">Move to Standard</button>`
-              : `<button class="btn btn-outline btn-sm" onclick="moveCustomerList('${c.id}', 'pl-${currentActiveSection.slice(0, 3)}-spc-1')">Move to Special</button>`
+              : `<button class="btn btn-outline btn-sm" onclick="moveCustomerList('${c.id}', 'pl-${(c.section || 'shopkeeper').slice(0, 3)}-spc-1')">Move to Special</button>`
             }
           </div>
         </td>
@@ -1379,10 +1588,11 @@ async function loadSectionBilling() {
     const allOrders = data.orders || [];
 
     const sectionOrders = allOrders.filter(o => {
-      const channel = (o.channel || o.tag || '').toLowerCase();
-      if (currentActiveSection === 'factory') return channel.includes('factory');
-      if (currentActiveSection === 'shopkeeper') return channel.includes('wholesale') || channel.includes('shopkeeper');
-      return channel.includes('online') || channel.includes('in-shop') || channel.includes('retail');
+      const sec = (o.section || (o.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toLowerCase();
+      if (currentActiveSection === 'wholesale') return sec === 'factory' || sec === 'shopkeeper';
+      if (currentActiveSection === 'factory') return sec === 'factory';
+      if (currentActiveSection === 'shopkeeper') return sec === 'shopkeeper';
+      return sec === 'regular';
     });
 
     if (!sectionOrders.length) {
@@ -1408,7 +1618,7 @@ async function loadSectionBilling() {
 }
 
 function openAddSectionCustomerModal(isSpecial = false) {
-  document.getElementById('modalCustomerSection').value = currentActiveSection;
+  document.getElementById('modalCustomerSection').value = (currentActiveSection === 'regular') ? 'regular' : 'wholesale';
   document.getElementById('modalCustomerMobile').value = '';
   document.getElementById('modalCustomerName').value = '';
   document.getElementById('modalCustomerShopName').value = '';
@@ -1433,10 +1643,11 @@ function onSectionChangeInModal() {
   const priceListSelect = document.getElementById('modalCustomerPriceList');
   priceListSelect.innerHTML = '<option value="">Standard Section Price List</option>';
 
-  const specialListId = `pl-${sec.slice(0, 3)}-spc-1`;
+  const mappedSec = sec === 'wholesale' ? 'shopkeeper' : sec;
+  const specialListId = `pl-${mappedSec.slice(0, 3)}-spc-1`;
   const opt = document.createElement('option');
   opt.value = specialListId;
-  opt.textContent = `⭐ Special Price List (${sec.toUpperCase()} Custom)`;
+  opt.textContent = `⭐ Special Price List (${sec === 'wholesale' ? 'WHOLESALE' : 'RETAIL'} Custom)`;
   priceListSelect.appendChild(opt);
 }
 
@@ -1516,6 +1727,7 @@ async function moveCustomerList(id, targetPriceListId) {
 }
 
 function switchReportsSection(section) {
+  closeMobileSidebar();
   switchTab('reports');
   const sel = document.getElementById('reportSectionSelect');
   if (sel) sel.value = section;
@@ -1603,6 +1815,7 @@ async function submitStockTransfer(e) {
 
 async function loadPriceLog() {
   try {
+    await ensureProductsLoaded();
     const res = await fetch(`${API_BASE}/price-log`, { headers: getAuthHeaders() });
     const data = await res.json();
     cachedPriceLog = data.log || [];
@@ -1615,12 +1828,14 @@ async function loadPriceLog() {
 function filterPriceLog() {
   const q = (document.getElementById('priceLogSearch')?.value || '').trim().toLowerCase();
   if (!q) return renderPriceLogRows(cachedPriceLog);
-  const filtered = cachedPriceLog.filter(l =>
-    (l.section || '').toLowerCase().includes(q) ||
-    (l.list_name || '').toLowerCase().includes(q) ||
-    (l.product_id || '').toLowerCase().includes(q) ||
-    (l.admin_id || '').toLowerCase().includes(q)
-  );
+  const filtered = cachedPriceLog.filter(l => {
+    const prodName = ((currentProducts.find(p => p.id === l.product_id) || {}).name || '').toLowerCase();
+    return (l.section || '').toLowerCase().includes(q) ||
+      (l.list_name || '').toLowerCase().includes(q) ||
+      (l.product_id || '').toLowerCase().includes(q) ||
+      prodName.includes(q) ||
+      (l.admin_id || '').toLowerCase().includes(q);
+  });
   renderPriceLogRows(filtered);
 }
 
@@ -1643,9 +1858,10 @@ let modalStandardItems = [];
 
 async function openEditCustomerSpecialModal(customerId) {
   try {
+    await ensureProductsLoaded();
     const [custRes, stdRes] = await Promise.all([
       fetch(`${API_BASE}/sections/${currentActiveSection}/customers`, { headers: getAuthHeaders() }),
-      fetch(`${API_BASE}/price-lists/pl-${currentActiveSection.slice(0, 3)}-std`, { headers: getAuthHeaders() })
+      fetch(`${API_BASE}/price-lists/${getStandardListIdForSection(currentActiveSection)}`, { headers: getAuthHeaders() })
     ]);
     const custData = await custRes.json();
     const stdData = await stdRes.json();

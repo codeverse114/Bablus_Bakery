@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C05621"/>
+      <stop offset="100%" stop-color="#8C3810"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="36" y="36" width="440" height="440" rx="88" fill="none" stroke="#FEEBC8" stroke-opacity="0.35" stroke-width="8"/>
+  <ellipse cx="256" cy="245" rx="150" ry="88" fill="#FFF8F0"/>
+  <path d="M168 205 L200 245 M246 190 L278 232 M320 202 L348 242" stroke="#C05621" stroke-width="14" stroke-linecap="round"/>
+  <text x="256" y="405" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="68" fill="#FEEBC8" letter-spacing="4">OPS</text>
+</svg>
