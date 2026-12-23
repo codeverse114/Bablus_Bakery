@@ -229,6 +229,30 @@ function switchTab(tabId, filterArg = null) {
   if (tabId === 'settings') loadSettings();
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatOrderAddress(customer) {
+  const c = customer || {};
+  const parts = [c.address, c.landmark ? `Near ${c.landmark}` : '', c.city].filter(Boolean);
+  return parts.join(', ');
+}
+
+function formatOrderItemsSummary(items) {
+  return (items || []).map(i => {
+    const qty = i.quantity || 1;
+    const unit = i.unit ? ` ${i.unit}` : '';
+    const name = i.name || i.productName || 'Item';
+    return `${qty}${unit} × ${name}`;
+  }).join(', ');
+}
+
 // ==========================================
 // 1. DASHBOARD
 // ==========================================
@@ -274,26 +298,35 @@ async function loadDashboard() {
       return;
     }
 
-    tbody.innerHTML = data.recent_orders.map(order => `
+    tbody.innerHTML = data.recent_orders.map(order => {
+      const addr = formatOrderAddress(order.customer);
+      const itemsText = formatOrderItemsSummary(order.items);
+      return `
       <tr>
-        <td><strong>${order.orderNo}</strong></td>
+        <td><strong>${escapeHtml(order.orderNo)}</strong></td>
         <td>
-          <div>${order.customer?.name || 'Walk-in'}</div>
-          <small style="color:var(--muted);">${order.customer?.mobile || ''}</small>
+          <div style="font-weight:600;">${escapeHtml(order.customer?.name || 'Walk-in')}</div>
+          ${order.customer?.mobile ? `<small style="color:var(--primary);">📞 ${escapeHtml(order.customer.mobile)}</small>` : ''}
+          ${addr ? `<div style="font-size:0.75rem; color:var(--muted); max-width:220px; margin-top:2px;">📍 ${escapeHtml(addr)}</div>` : ''}
+          ${itemsText ? `<div style="font-size:0.75rem; color:var(--dark); max-width:220px; margin-top:2px;">🧺 ${escapeHtml(itemsText)}</div>` : ''}
         </td>
         <td>
           <span class="badge badge-channel ${(order.channel || order.tag || '').toLowerCase()}">
-            ${order.channel || order.tag || 'Online'}
+            ${escapeHtml(order.channel || order.tag || 'Online')}
           </span>
         </td>
         <td><strong>₹${order.grand_total}</strong></td>
-        <td><span class="badge badge-${order.status.toLowerCase().replace(/\s+/g, '-')}">${order.status}</span></td>
+        <td><span class="badge badge-${order.status.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(order.status)}</span></td>
         <td>${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
         <td>
-          <button class="btn btn-outline btn-sm" onclick="switchTab('orders')">Manage</button>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="openOrderDetailModal('${escapeHtml(order.orderNo)}')">👁️ View</button>
+            <button class="btn btn-outline btn-sm" onclick="switchTab('orders')">Orders</button>
+          </div>
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
   } catch (err) {
     console.error('Error loading dashboard:', err);
   }
@@ -324,7 +357,9 @@ async function loadOrders() {
     }
 
     tbody.innerHTML = data.orders.map(order => {
-      const itemsDesc = (order.items || []).map(i => `${i.name} (x${i.quantity})`).join(', ');
+      const itemsHtml = (order.items || []).length
+        ? order.items.map(i => `<div><strong>${i.quantity || 1}×</strong> ${escapeHtml(i.name || i.productName || 'Item')}${i.pack_size ? ` <small style="color:var(--muted);">(${escapeHtml(i.pack_size)})</small>` : ''}</div>`).join('')
+        : '<span style="color:var(--muted);">No items listed</span>';
       const nextStatus = getNextOrderStatus(order.status);
       const rawSec = (order.section || (order.tag === 'Wholesale' ? 'shopkeeper' : 'regular')).toLowerCase();
       const secName = (rawSec === 'factory' || rawSec === 'shopkeeper') ? 'WHOLESALE' : 'RETAIL';
@@ -332,44 +367,53 @@ async function loadOrders() {
       const stockLocLabel = useSeparateShopStockFlag
         ? ` • ${order.stock_location_id === 'loc-factory' ? '🏭 Factory' : '🏪 Shop'}`
         : '';
+      const addr = formatOrderAddress(order.customer);
+      const notes = order.customer?.notes || order.internalNotes || '';
 
       return `
         <tr>
           <td>
-            <strong>${order.orderNo}</strong>
-            <div style="font-size:0.75rem; color:var(--primary); font-weight:600;">${order.invoiceNo || ''}</div>
+            <strong>${escapeHtml(order.orderNo)}</strong>
+            <div style="font-size:0.75rem; color:var(--primary); font-weight:600;">${escapeHtml(order.invoiceNo || '')}</div>
             <div style="font-size:0.75rem; color:var(--muted);">${new Date(order.createdAt).toLocaleDateString()}</div>
           </td>
-          <td>
-            <div style="font-weight:600;">${order.customer?.name || 'Customer'}</div>
-            ${order.customer?.mobile ? `<a href="tel:${order.customer.mobile}" style="color:var(--primary); font-size:0.85rem;">📞 +91 ${order.customer.mobile}</a>` : '—'}
+          <td style="min-width:190px; max-width:260px;">
+            <div style="font-weight:600;">${escapeHtml(order.customer?.name || 'Customer')}</div>
+            ${order.customer?.mobile ? `<a href="tel:${escapeHtml(order.customer.mobile)}" style="color:var(--primary); font-size:0.85rem; display:inline-block; margin-top:2px;">📞 +91 ${escapeHtml(order.customer.mobile)}</a>` : '—'}
+            <div style="font-size:0.8rem; color:var(--dark); margin-top:4px; line-height:1.35;">
+              📍 ${escapeHtml(addr || 'Walk-in / Self Pickup')}
+            </div>
+            ${notes ? `<div style="font-size:0.75rem; color:var(--primary); margin-top:3px;">📝 ${escapeHtml(notes)}</div>` : ''}
           </td>
           <td>
             <span class="badge badge-channel ${rawSec === 'regular' ? 'regular' : 'shopkeeper'}">
               ${secName}
             </span>
-            <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${listLabel}${stockLocLabel}</div>
+            <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${escapeHtml(listLabel + stockLocLabel)}</div>
           </td>
-          <td style="max-width: 240px; font-size: 0.85rem;">
-            ${itemsDesc}
+          <td style="min-width: 180px; max-width: 260px; font-size: 0.85rem;">
+            ${itemsHtml}
           </td>
           <td><strong style="color:var(--primary);">₹${order.grand_total}</strong></td>
           <td>
             <div style="margin-bottom: 6px;">
-              <span class="badge badge-${order.status.toLowerCase().replace(/\s+/g, '-')}">${order.status}</span>
+              <span class="badge badge-${order.status.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(order.status)}</span>
             </div>
             ${nextStatus ? `
-              <button class="btn btn-primary btn-sm" onclick="advanceOrderStatus('${order.orderNo}', '${nextStatus}')">
-                Mark as ${nextStatus} →
+              <button class="btn btn-primary btn-sm" onclick="advanceOrderStatus('${escapeHtml(order.orderNo)}', '${escapeHtml(nextStatus)}')">
+                Mark as ${escapeHtml(nextStatus)} →
               </button>
             ` : '<span style="color:var(--success); font-size:0.82rem; font-weight:700;">✓ Completed</span>'}
           </td>
           <td>
             <div style="display:flex; flex-direction:column; gap:4px;">
-              <button type="button" onclick="openPackingSlip('${order.orderNo}')" class="btn btn-outline btn-sm">
+              <button type="button" onclick="openOrderDetailModal('${escapeHtml(order.orderNo)}')" class="btn btn-primary btn-sm">
+                👁️ Full Details
+              </button>
+              <button type="button" onclick="openPackingSlip('${escapeHtml(order.orderNo)}')" class="btn btn-outline btn-sm">
                 🖨️ Packing Slip
               </button>
-              <a href="/api/invoices/${order.orderNo}" target="_blank" class="btn btn-outline btn-sm">
+              <a href="/api/invoices/${encodeURIComponent(order.orderNo)}" target="_blank" class="btn btn-outline btn-sm">
                 📄 Tax Invoice
               </a>
             </div>
@@ -379,6 +423,95 @@ async function loadOrders() {
     }).join('');
   } catch (err) {
     console.error('Error loading orders:', err);
+  }
+}
+
+async function openOrderDetailModal(orderNo) {
+  const modal = document.getElementById('orderDetailModal');
+  const titleEl = document.getElementById('orderDetailTitle');
+  const metaEl = document.getElementById('orderDetailMeta');
+  const bodyEl = document.getElementById('orderDetailBody');
+  const footerEl = document.getElementById('orderDetailFooter');
+
+  titleEl.textContent = `Order ${orderNo}`;
+  metaEl.textContent = 'Loading...';
+  bodyEl.innerHTML = '<div style="padding:20px; text-align:center;">Fetching order details...</div>';
+  modal.style.display = 'flex';
+
+  try {
+    const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderNo)}`, { headers: getAuthHeaders() });
+    if (res.status === 401) return logoutAdmin();
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.order) {
+      bodyEl.innerHTML = `<div style="color:var(--danger); padding:16px;">${escapeHtml(data.error || 'Could not load order')}</div>`;
+      return;
+    }
+
+    const order = data.order;
+    const c = order.customer || {};
+    const addr = formatOrderAddress(c) || 'Walk-in / Self Pickup';
+    const notes = c.notes || order.internalNotes || '';
+    const nextStatus = getNextOrderStatus(order.status);
+
+    metaEl.textContent = `${order.invoiceNo || ''} • ${new Date(order.createdAt).toLocaleString()} • ${order.channel || order.tag || 'Online'}`;
+
+    const itemsRows = (order.items || []).map(i => `
+      <tr>
+        <td>
+          <div style="font-weight:600;">${escapeHtml(i.name || i.productName || 'Item')}</div>
+          <small style="color:var(--muted);">${escapeHtml(i.pack_size || '')}</small>
+        </td>
+        <td>${i.quantity || 1}${i.unit ? ` ${escapeHtml(i.unit)}` : ''}</td>
+        <td>₹${i.unit_price ?? '—'}</td>
+        <td style="text-align:right;"><strong>₹${i.total ?? ((i.unit_price || 0) * (i.quantity || 1))}</strong></td>
+      </tr>
+    `).join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:grid; gap:12px;">
+        <div style="padding:12px; background:#FAF6F0; border:1px solid var(--border); border-radius:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <strong style="font-size:0.95rem;">Customer & Delivery Address</strong>
+            <span class="badge badge-${order.status.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(order.status)}</span>
+          </div>
+          <div style="font-weight:700; font-size:1rem;">${escapeHtml(c.name || 'Customer')}</div>
+          ${c.mobile ? `<div style="margin-top:4px;"><a href="tel:${escapeHtml(c.mobile)}" style="color:var(--primary); font-weight:600;">📞 +91 ${escapeHtml(c.mobile)}</a></div>` : ''}
+          ${c.email ? `<div style="font-size:0.84rem; color:var(--muted); margin-top:2px;">✉️ ${escapeHtml(c.email)}</div>` : ''}
+          <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); font-size:0.9rem; line-height:1.45;">
+            <strong>📍 Address:</strong> ${escapeHtml(addr)}
+          </div>
+          ${notes ? `<div style="margin-top:6px; font-size:0.86rem; color:var(--primary);"><strong>📝 Notes:</strong> ${escapeHtml(notes)}</div>` : ''}
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Qty</th>
+                <th>Rate</th>
+                <th style="text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${itemsRows || '<tr><td colspan="4">No items</td></tr>'}</tbody>
+          </table>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; padding:10px 12px; background:#FFF8F0; border-radius:8px; font-size:0.95rem;">
+          <span>Subtotal: ₹${order.subtotal ?? order.grand_total} • Delivery: ${order.delivery_charge ? `₹${order.delivery_charge}` : 'Free'}</span>
+          <strong style="color:var(--primary); font-size:1.05rem;">Grand Total: ₹${order.grand_total}</strong>
+        </div>
+      </div>
+    `;
+
+    footerEl.innerHTML = `
+      <button type="button" class="btn btn-outline btn-sm" onclick="openPackingSlip('${escapeHtml(order.orderNo)}')">🖨️ Packing Slip</button>
+      <a href="/api/invoices/${encodeURIComponent(order.orderNo)}" target="_blank" class="btn btn-outline btn-sm">📄 Tax Invoice</a>
+      ${nextStatus ? `<button type="button" class="btn btn-primary btn-sm" onclick="advanceOrderStatus('${escapeHtml(order.orderNo)}', '${escapeHtml(nextStatus)}').then(() => openOrderDetailModal('${escapeHtml(order.orderNo)}'))">Mark as ${escapeHtml(nextStatus)} →</button>` : ''}
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('orderDetailModal')">Close</button>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = '<div style="color:var(--danger); padding:16px;">Failed to load order details.</div>';
   }
 }
 
@@ -786,6 +919,69 @@ async function toggleProductLive(productId, isLive) {
   }
 }
 
+function updateProductImagePreview(url) {
+  const preview = document.getElementById('modalProductImagePreview');
+  if (preview) {
+    preview.src = (url && url.trim()) ? url.trim() : '/images/normal-white-loaf.jpg';
+  }
+}
+
+function resetProductImageDefault() {
+  const input = document.getElementById('modalProductImage');
+  const fileEl = document.getElementById('modalProductImageFile');
+  const statusEl = document.getElementById('modalProductImageStatus');
+  if (input) input.value = '/images/normal-white-loaf.jpg';
+  if (fileEl) fileEl.value = '';
+  if (statusEl) statusEl.textContent = 'Pick from phone/PC gallery, take a camera photo, or paste URL below.';
+  updateProductImagePreview('/images/normal-white-loaf.jpg');
+}
+
+function handleProductImageUpload(fileInput) {
+  const file = fileInput && fileInput.files && fileInput.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('modalProductImageStatus');
+  if (!file.type.startsWith('image/')) {
+    alert('Please select a valid image file (JPG, PNG, or WEBP).');
+    fileInput.value = '';
+    return;
+  }
+  if (statusEl) statusEl.textContent = 'Compressing photo...';
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 800;
+      let width = img.width;
+      let height = img.height;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      document.getElementById('modalProductImage').value = dataUrl;
+      updateProductImagePreview(dataUrl);
+      const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+      if (statusEl) statusEl.textContent = `Photo attached (${width}×${height}, ~${kb} KB) — ready to save!`;
+    };
+    img.onerror = () => {
+      if (statusEl) statusEl.textContent = 'Could not read image. Try another photo.';
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 function openAddProductModal() {
   document.getElementById('productModalTitle').textContent = 'Add New Product';
   document.getElementById('modalProductId').value = '';
@@ -797,7 +993,7 @@ function openAddProductModal() {
   document.getElementById('modalProductWholesalePrice').value = '60';
   document.getElementById('modalProductStock').value = '100';
   document.getElementById('modalProductMoq').value = '1';
-  document.getElementById('modalProductImage').value = '/images/normal-white-loaf.jpg';
+  resetProductImageDefault();
   document.getElementById('modalProductDescription').value = '';
   document.getElementById('productModal').style.display = 'flex';
 }
@@ -816,7 +1012,12 @@ function editProduct(productId) {
   document.getElementById('modalProductWholesalePrice').value = p.wholesale_price;
   document.getElementById('modalProductStock').value = p.stock;
   document.getElementById('modalProductMoq').value = p.min_wholesale_qty || 10;
-  document.getElementById('modalProductImage').value = p.image || '';
+  document.getElementById('modalProductImage').value = p.image || '/images/normal-white-loaf.jpg';
+  const fileEl = document.getElementById('modalProductImageFile');
+  if (fileEl) fileEl.value = '';
+  const statusEl = document.getElementById('modalProductImageStatus');
+  if (statusEl) statusEl.textContent = 'Pick from phone/PC gallery, take a camera photo, or paste URL below.';
+  updateProductImagePreview(p.image || '/images/normal-white-loaf.jpg');
   document.getElementById('modalProductDescription').value = p.description || '';
   document.getElementById('productModal').style.display = 'flex';
 }

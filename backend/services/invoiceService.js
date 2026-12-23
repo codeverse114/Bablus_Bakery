@@ -109,11 +109,17 @@ function generatePackingSlipPDF(order, streamOrRes) {
   doc.text(`Date & Time: ${new Date(order.createdAt).toLocaleString('en-IN')}`, 40, 82);
   doc.text(`Channel: ${order.channel || 'Online'} | Type: ${order.tag || 'Retail'}`, 40, 96);
 
-  doc.rect(40, 115, 515, 50).fill('#F3ECE4');
-  doc.fillColor('#2D231E').font('Helvetica-Bold').fontSize(11).text('PACK FOR CUSTOMER:', 50, 125);
-  doc.font('Helvetica').fontSize(10).text(`${order.customer?.name} (Ph: +91 ${order.customer?.mobile})`, 50, 140);
+  const c = order.customer || {};
+  const addrParts = [c.address, c.landmark ? `Near ${c.landmark}` : '', c.city].filter(Boolean);
+  const fullAddr = addrParts.join(', ') || 'Walk-in / Self Pickup';
+  const notesText = c.notes || order.internalNotes || '';
 
-  let curY = 185;
+  doc.rect(40, 115, 515, 76).fill('#F3ECE4');
+  doc.fillColor('#2D231E').font('Helvetica-Bold').fontSize(11).text('PACK & DELIVER FOR:', 50, 123);
+  doc.font('Helvetica').fontSize(10).text(`${c.name || 'Customer'}  (Ph: +91 ${c.mobile || '—'})`, 50, 139);
+  doc.font('Helvetica').fontSize(9.5).text(`Address: ${fullAddr}`, 50, 154, { width: 495 });
+
+  let curY = 205;
   doc.font('Helvetica-Bold').fontSize(11).text('ITEMS TO PACK:', 40, curY);
   curY += 20;
 
@@ -122,10 +128,10 @@ function generatePackingSlipPDF(order, streamOrRes) {
     curY += 24;
   });
 
-  if (order.internalNotes) {
-    curY += 20;
-    doc.font('Helvetica-Bold').fontSize(10).text(`Special Instructions / Notes:`, 40, curY);
-    doc.font('Helvetica').fontSize(9).text(order.internalNotes, 40, curY + 14);
+  if (notesText) {
+    curY += 16;
+    doc.font('Helvetica-Bold').fontSize(10).text(`Delivery / Kitchen Notes:`, 40, curY);
+    doc.font('Helvetica').fontSize(9).text(notesText, 40, curY + 14, { width: 515 });
   }
 
   doc.end();

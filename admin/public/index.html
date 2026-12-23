@@ -1063,9 +1063,22 @@
             </div>
           </div>
           <div class="form-group">
-            <label>Product Photo / Image Path</label>
-            <input type="text" id="modalProductImage" class="form-input" placeholder="/images/normal-white-loaf.jpg" value="/images/normal-white-loaf.jpg">
-            <small style="color: var(--muted);">Supports camera photo capture from phone app or local file URL.</small>
+            <label>Product Photo *</label>
+            <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+              <img id="modalProductImagePreview" src="/images/normal-white-loaf.jpg" alt="Product Preview"
+                style="width:68px; height:68px; object-fit:cover; border-radius:8px; border:1px solid var(--border); background:#FAF6F0;">
+              <div style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:180px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <label for="modalProductImageFile" class="btn btn-primary btn-sm" style="cursor:pointer; margin:0;">
+                    📷 Upload / Take Photo
+                  </label>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="resetProductImageDefault()">Reset</button>
+                </div>
+                <input type="file" id="modalProductImageFile" accept="image/*" capture="environment" style="display:none;" onchange="handleProductImageUpload(this)">
+                <small id="modalProductImageStatus" style="color: var(--muted);">Pick from phone/PC gallery, take a camera photo, or paste URL below.</small>
+              </div>
+            </div>
+            <input type="text" id="modalProductImage" class="form-input" placeholder="/images/normal-white-loaf.jpg or https://..." value="/images/normal-white-loaf.jpg" oninput="updateProductImagePreview(this.value)">
           </div>
           <div class="form-group">
             <label>Description & Tasting Notes</label>
@@ -1319,6 +1332,25 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal('editCustomerSpecialModal')">Cancel</button>
         <button type="button" class="btn btn-primary" onclick="saveCustomerAndSpecialPrices()">Save Customer & Prices</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Details Modal -->
+  <div id="orderDetailModal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="max-width: 640px;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="orderDetailTitle">Order Details</h3>
+          <small id="orderDetailMeta" style="color: var(--muted);"></small>
+        </div>
+        <button class="modal-close" onclick="closeModal('orderDetailModal')">&times;</button>
+      </div>
+      <div class="modal-body" id="orderDetailBody">
+        Loading order details...
+      </div>
+      <div class="modal-footer" id="orderDetailFooter">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('orderDetailModal')">Close</button>
       </div>
     </div>
   </div>
