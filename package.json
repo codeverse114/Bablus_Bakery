@@ -4,6 +4,9 @@
   "description": "Backrey Bases - Commercial & Artisanal Bakery Bases Storefront & Wholesale Portal",
   "main": "backend/server.js",
   "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "start": "node backend/server.js",
     "test:m2": "node tests/m2.test.js",

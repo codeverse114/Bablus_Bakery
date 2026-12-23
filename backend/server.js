@@ -8,6 +8,8 @@ const routes = require('./routes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.set('trust proxy', 1);
+
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -81,8 +83,8 @@ if (require.main === module) {
       applyRealCatalog(store);
     })
     .finally(() => {
-      app.listen(PORT, () => {
-        console.log(`Backrey Bases Unified Server running at http://localhost:${PORT}`);
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Backrey Bases Unified Server running on port ${PORT}`);
         console.log(`- Customer Storefront: http://localhost:${PORT}/`);
         console.log(`- Admin Panel: http://localhost:${PORT}/admin/`);
       });

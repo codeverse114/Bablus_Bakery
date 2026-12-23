@@ -6,6 +6,17 @@ const adminRoutes = require('./adminRoutes');
 const authRoutes = require('./authRoutes');
 const store = require('../models/store');
 
+// Health Check Endpoint for Render / Uptime Monitoring
+router.get('/api/health', (req, res) => {
+  res.status(200).json({
+    ok: true,
+    status: 'healthy',
+    env: process.env.NODE_ENV || 'development',
+    persistence: store.persistenceEnabled ? 'postgres' : 'memory',
+    uptime: Math.round(process.uptime())
+  });
+});
+
 // In-Shop QR Code Redirect (Blueprint Milestone 8 / Section 3.14 & Test Q1/Q2)
 router.get('/qr', (req, res) => {
   res.redirect('/?tag=in-shop');
@@ -23,7 +34,17 @@ router.use('/api/wholesale', wholesaleRoutes);
 // Customer API
 router.use('/api', customerRoutes);
 
+// Block internal test/simulation endpoints when running in production
+function requireNonProduction(req, res, next) {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ success: false, error: 'Not found' });
+  }
+  next();
+}
+
 // Test & Simulation Helpers (Supports M2, M3, M5, Admin Automated Tests)
+router.use('/api/test', requireNonProduction);
+
 router.post('/api/test/reset', (req, res) => {
   store.reset();
   res.json({ success: true, message: 'Store reset to clean state.' });
