@@ -57,6 +57,12 @@ function closeMobileSidebar() {
   if (backdrop) backdrop.classList.remove('open');
 }
 
+window.addEventListener('resize', () => {
+  if (window.innerWidth > 900) {
+    closeMobileSidebar();
+  }
+});
+
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
   const savedToken = localStorage.getItem('bb_admin_token');
@@ -167,7 +173,31 @@ function enterAppShell() {
   });
 
   ensureProductsLoaded();
+  checkDbHealthBanner();
   switchTab('dashboard');
+}
+
+async function checkDbHealthBanner() {
+  const banner = document.getElementById('dbOfflineBanner');
+  if (!banner) return;
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    if (data.db_offline_safe_mode) {
+      banner.className = 'alert-box alert-danger';
+      document.getElementById('dbOfflineTitle').textContent = 'Database Offline — Safe Mode Active';
+      banner.style.display = 'flex';
+    } else if (data.persistence === 'memory') {
+      banner.className = 'alert-box alert-warning';
+      document.getElementById('dbOfflineTitle').textContent = 'Preview / Memory Mode (Database Not Connected)';
+      document.getElementById('dbOfflineBody').innerHTML =
+        'Running without PostgreSQL (changes are temporary and reset on server restart). ' +
+        'In production, if the database goes offline, online checkout pauses automatically so no paid order is lost — contact your developer if this appears live.';
+      banner.style.display = 'flex';
+    } else {
+      banner.style.display = 'none';
+    }
+  } catch (e) {}
 }
 
 // ==========================================
@@ -203,7 +233,7 @@ function switchTab(tabId, filterArg = null) {
     dashboard: 'Operations Dashboard',
     orders: 'Orders & Fulfillment',
     pos: 'Point of Sale (POS) Counter Entry',
-    inventory: 'Stock by Location (Factory & Shop) & Audit Log',
+    inventory: useSeparateShopStockFlag ? 'Stock by Location (Factory & Shop) & Audit Log' : 'Stock & Inventory & Audit Log',
     transfers: 'Dual Location Stock Transfers (Factory ↔ Shop)',
     'price-log': 'Price & MOQ Change Audit Log',
     products: 'Products & Recipe Catalog',
@@ -340,11 +370,13 @@ async function loadOrders() {
     const status = document.getElementById('orderStatusFilter').value;
     const channel = document.getElementById('orderChannelFilter').value;
     const section = document.getElementById('orderSectionFilter')?.value || 'All';
+    const search = (document.getElementById('orderSearchInput')?.value || '').trim();
 
     const query = new URLSearchParams();
     if (status && status !== 'All') query.set('status', status);
     if (channel && channel !== 'All') query.set('channel', channel);
     if (section && section !== 'All') query.set('section', section);
+    if (search) query.set('search', search);
 
     const res = await fetch(`${API_BASE}/orders?${query.toString()}`, { headers: getAuthHeaders() });
     if (res.status === 401) return logoutAdmin();
@@ -403,7 +435,9 @@ async function loadOrders() {
               <button class="btn btn-primary btn-sm" onclick="advanceOrderStatus('${escapeHtml(order.orderNo)}', '${escapeHtml(nextStatus)}')">
                 Mark as ${escapeHtml(nextStatus)} →
               </button>
-            ` : '<span style="color:var(--success); font-size:0.82rem; font-weight:700;">✓ Completed</span>'}
+            ` : (['Cancelled', 'Refunded'].includes(order.status)
+              ? `<span style="color:var(--danger); font-size:0.82rem; font-weight:700;">✕ ${escapeHtml(order.status)}</span>`
+              : '<span style="color:var(--success); font-size:0.82rem; font-weight:700;">✓ Completed</span>')}
           </td>
           <td>
             <div style="display:flex; flex-direction:column; gap:4px;">
@@ -448,10 +482,14 @@ async function openOrderDetailModal(orderNo) {
     }
 
     const order = data.order;
+    window.__currentDetailOrder = order;
     const c = order.customer || {};
     const addr = formatOrderAddress(c) || 'Walk-in / Self Pickup';
     const notes = c.notes || order.internalNotes || '';
     const nextStatus = getNextOrderStatus(order.status);
+    const slotInfo = (c.delivery_date || c.delivery_slot)
+      ? `<div style="margin-top:6px; font-size:0.86rem; color:#9A3412;"><strong>🗓️ Delivery Slot:</strong> ${escapeHtml([c.delivery_date, c.delivery_slot].filter(Boolean).join(' • '))}</div>`
+      : '';
 
     metaEl.textContent = `${order.invoiceNo || ''} • ${new Date(order.createdAt).toLocaleString()} • ${order.channel || order.tag || 'Online'}`;
 
@@ -480,6 +518,7 @@ async function openOrderDetailModal(orderNo) {
           <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); font-size:0.9rem; line-height:1.45;">
             <strong>📍 Address:</strong> ${escapeHtml(addr)}
           </div>
+          ${slotInfo}
           ${notes ? `<div style="margin-top:6px; font-size:0.86rem; color:var(--primary);"><strong>📝 Notes:</strong> ${escapeHtml(notes)}</div>` : ''}
         </div>
 
@@ -504,14 +543,96 @@ async function openOrderDetailModal(orderNo) {
       </div>
     `;
 
+    const isOwner = currentUser && currentUser.role === 'owner';
+    const isClosed = ['Cancelled', 'Refunded'].includes(order.status);
     footerEl.innerHTML = `
       <button type="button" class="btn btn-outline btn-sm" onclick="openPackingSlip('${escapeHtml(order.orderNo)}')">🖨️ Packing Slip</button>
       <a href="/api/invoices/${encodeURIComponent(order.orderNo)}" target="_blank" class="btn btn-outline btn-sm">📄 Tax Invoice</a>
+      ${isOwner ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditOrderModal()">✏️ Edit Order</button>` : ''}
+      ${isOwner && !isClosed ? `<button type="button" class="btn btn-danger btn-sm" onclick="cancelOrRefundOrder('${escapeHtml(order.orderNo)}', 'Cancelled')">Cancel Order</button>` : ''}
+      ${isOwner && order.status !== 'Refunded' ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--danger); border-color:var(--danger);" onclick="cancelOrRefundOrder('${escapeHtml(order.orderNo)}', 'Refunded')">Mark Refunded</button>` : ''}
       ${nextStatus ? `<button type="button" class="btn btn-primary btn-sm" onclick="advanceOrderStatus('${escapeHtml(order.orderNo)}', '${escapeHtml(nextStatus)}').then(() => openOrderDetailModal('${escapeHtml(order.orderNo)}'))">Mark as ${escapeHtml(nextStatus)} →</button>` : ''}
       <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('orderDetailModal')">Close</button>
     `;
   } catch (err) {
     bodyEl.innerHTML = '<div style="color:var(--danger); padding:16px;">Failed to load order details.</div>';
+  }
+}
+
+let orderSearchTimer = null;
+function debouncedLoadOrders() {
+  clearTimeout(orderSearchTimer);
+  orderSearchTimer = setTimeout(() => loadOrders(), 250);
+}
+
+function openEditOrderModal() {
+  const order = window.__currentDetailOrder;
+  if (!order) return;
+  const c = order.customer || {};
+  document.getElementById('editOrderNo').value = order.orderNo;
+  document.getElementById('editOrderName').value = c.name || '';
+  document.getElementById('editOrderMobile').value = c.mobile || '';
+  document.getElementById('editOrderAddress').value = c.address || '';
+  document.getElementById('editOrderLandmark').value = c.landmark || '';
+  document.getElementById('editOrderNotes').value = c.notes || '';
+  document.getElementById('editOrderDeliveryDate').value = c.delivery_date || '';
+  document.getElementById('editOrderDeliverySlot').value = c.delivery_slot || '';
+  document.getElementById('editOrderInternalNotes').value = order.internalNotes || '';
+  document.getElementById('editOrderModal').style.display = 'flex';
+}
+
+async function submitEditOrder(e) {
+  e.preventDefault();
+  const orderNo = document.getElementById('editOrderNo').value;
+  const payload = {
+    delivery_date: document.getElementById('editOrderDeliveryDate').value.trim(),
+    delivery_slot: document.getElementById('editOrderDeliverySlot').value.trim(),
+    internalNotes: document.getElementById('editOrderInternalNotes').value.trim()
+  };
+
+  try {
+    const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderNo)}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || 'Could not update order details');
+      return;
+    }
+    closeModal('editOrderModal');
+    loadOrders();
+    openOrderDetailModal(orderNo);
+  } catch (err) {
+    alert('Server error updating order details');
+  }
+}
+
+async function cancelOrRefundOrder(orderNo, targetStatus) {
+  const reason = prompt(`Enter reason to mark Order #${orderNo} as ${targetStatus} (e.g. expired/moldy/customer request):`, '');
+  if (reason === null) return;
+  const restoreStock = confirm(`Restore stock units back to inventory for Order #${orderNo}?`);
+
+  try {
+    const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderNo)}/status`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ status: targetStatus, restoreStock, reason })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || `Could not mark order as ${targetStatus}`);
+      return;
+    }
+    loadOrders();
+    loadDashboard();
+    const modal = document.getElementById('orderDetailModal');
+    if (modal && modal.style.display === 'flex') {
+      openOrderDetailModal(orderNo);
+    }
+  } catch (err) {
+    alert(`Server error updating order to ${targetStatus}`);
   }
 }
 
@@ -871,7 +992,12 @@ async function loadProducts() {
     currentProducts = data.products || [];
 
     const tbody = document.getElementById('productsTbody');
-    tbody.innerHTML = currentProducts.map(p => `
+    tbody.innerHTML = currentProducts.map(p => {
+      const isLoaf = p.category === 'Sub & Loaves';
+      const wholesalePackNote = isLoaf
+        ? `<div style="font-size:0.74rem; color:var(--muted);">Wholesale: Pack of 3</div>`
+        : '';
+      return `
       <tr>
         <td>
           <img src="${p.image}" onerror="this.src='/images/normal-white-loaf.jpg'" style="width:48px; height:48px; object-fit:cover; border-radius:4px;" alt="${p.name}">
@@ -879,8 +1005,15 @@ async function loadProducts() {
         <td><code>${p.code || p.id}</code></td>
         <td><strong>${p.name}</strong></td>
         <td>${p.category}</td>
+        <td>
+          <div>${escapeHtml(p.pack_size || '—')}</div>
+          ${wholesalePackNote}
+        </td>
         <td>₹${p.retail_price}</td>
-        <td>₹${p.wholesale_price}</td>
+        <td>
+          <strong>₹${p.wholesale_price}</strong>
+          ${isLoaf ? '<div style="font-size:0.72rem; color:var(--muted);">per 3 pcs</div>' : ''}
+        </td>
         <td><strong>${p.stock}</strong></td>
         <td>
           <label class="switch">
@@ -891,13 +1024,33 @@ async function loadProducts() {
             ${p.is_live ? 'Live' : 'Offline'}
           </span>
         </td>
-        <td>
+        <td style="white-space:nowrap;">
           <button class="btn btn-outline btn-sm" onclick="editProduct('${p.id}')">Edit</button>
+          ${currentUser && currentUser.role === 'owner' ? `<button class="btn btn-danger btn-sm" style="margin-left:4px;" onclick="deleteProduct('${p.id}', '${escapeHtml(p.name).replace(/'/g, "\\'")}')">Delete</button>` : ''}
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
   } catch (err) {
     console.error('Error loading products:', err);
+  }
+}
+
+async function deleteProduct(productId, productName) {
+  if (!confirm(`Delete product "${productName}" permanently? Tip: toggle it Offline instead if you only want to hide it temporarily.`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || 'Failed to delete product');
+      return;
+    }
+    loadProducts();
+  } catch (err) {
+    alert('Server error deleting product');
   }
 }
 
@@ -1086,7 +1239,7 @@ async function loadWholesaleClients() {
             <a href="tel:${w.mobile}" style="color:var(--primary); font-size:0.85rem;">📞 +91 ${w.mobile}</a>
           </td>
           <td><code>${w.gstin || '—'}</code></td>
-          <td>${w.state || 'Karnataka'}</td>
+          <td>${w.state || 'Punjab'}</td>
           <td><strong>${w.total_orders}</strong></td>
           <td><strong>₹${w.total_spend}</strong></td>
           <td>
@@ -1329,8 +1482,55 @@ function openPackingSlip(orderNo) {
   openAuthenticatedPdf(`${API_BASE}/orders/${orderNo}/packing-slip`, `PackingSlip-${orderNo}.pdf`);
 }
 
-function openQrPoster() {
-  openAuthenticatedPdf(`${API_BASE}/qr/poster`, 'BackreyBases-Counter-QR-Poster.pdf');
+let currentQrBlobUrl = null;
+async function openQrPoster() {
+  closeMobileSidebar();
+  const modal = document.getElementById('qrPosterModal');
+  const body = document.getElementById('qrPosterBody');
+  const downloadBtn = document.getElementById('qrPosterDownloadBtn');
+  const directQrUrl = `${window.location.origin}/qr`;
+  body.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--muted);">Loading QR poster preview...</div>';
+  modal.style.display = 'flex';
+
+  try {
+    const res = await fetch(`${API_BASE}/qr/poster`, { headers: getAuthHeaders() });
+    if (res.status === 401) return logoutAdmin();
+    if (!res.ok) throw new Error('Could not generate QR poster');
+    const blob = await res.blob();
+    if (currentQrBlobUrl) URL.revokeObjectURL(currentQrBlobUrl);
+    currentQrBlobUrl = URL.createObjectURL(blob);
+    downloadBtn.href = currentQrBlobUrl;
+
+    body.innerHTML = `
+      <div style="background:#FAF6F0; border:1px solid var(--border); border-radius:12px; padding:24px; text-align:center;">
+        <div style="display:inline-block; background:#FFFFFF; border:2px solid var(--primary); border-radius:12px; padding:20px 28px; max-width:380px; width:100%; box-shadow:0 4px 14px rgba(45,35,30,0.08);">
+          <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--primary); font-weight:800;">In-Shop Counter Standee</div>
+          <h4 style="font-size:1.35rem; margin:6px 0 4px; color:var(--dark);">Backrey Bases</h4>
+          <p style="font-size:0.86rem; color:var(--muted); margin-bottom:16px;">Scan to browse today's fresh batch & order directly</p>
+          <div style="display:inline-flex; align-items:center; justify-content:center; width:148px; height:148px; border:2px dashed var(--primary); border-radius:10px; background:#FFF8F0; color:var(--primary); font-weight:700; font-size:0.85rem; margin-bottom:14px;">
+            Counter QR PDF Ready
+          </div>
+          <div style="font-size:0.82rem; color:var(--muted); word-break:break-all;">${escapeHtml(directQrUrl)}</div>
+        </div>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:14px;">
+          Use <strong>Download PDF</strong> or <strong>Print</strong> below to get the full high-resolution standee poster.
+        </p>
+      </div>
+    `;
+  } catch (err) {
+    body.innerHTML = `<div style="color:var(--danger); text-align:center; padding:30px;">${escapeHtml(err.message || 'Failed to load QR poster')}</div>`;
+  }
+}
+
+function closeQrPosterModal() {
+  document.getElementById('qrPosterModal').style.display = 'none';
+  document.getElementById('qrPosterBody').innerHTML = '';
+}
+
+function printQrPoster() {
+  if (currentQrBlobUrl) {
+    window.open(currentQrBlobUrl, '_blank');
+  }
 }
 
 async function loadNotifications() {
@@ -1390,6 +1590,12 @@ async function loadSettings() {
     const s = data.settings;
     document.getElementById('settingBusinessName').value = s.business_name || '';
     document.getElementById('settingBusinessAddress').value = s.business_address || '';
+    if (document.getElementById('settingOperatingHours')) {
+      document.getElementById('settingOperatingHours').value = s.operating_hours || '8:00 AM – 9:00 PM (Daily)';
+    }
+    if (document.getElementById('settingDeliveryFee')) {
+      document.getElementById('settingDeliveryFee').value = Number(s.delivery_charge || 0);
+    }
     document.getElementById('settingWhatsApp').value = s.notifications?.whatsapp_number || s.phone || '8219775396';
     document.getElementById('settingHoldMinutes').value = s.stock_hold_minutes || 10;
     if (document.getElementById('settingWeekStartDay')) {
@@ -1417,6 +1623,8 @@ async function saveSettings(e) {
   const payload = {
     business_name: document.getElementById('settingBusinessName').value.trim(),
     business_address: document.getElementById('settingBusinessAddress').value.trim(),
+    operating_hours: document.getElementById('settingOperatingHours')?.value.trim() || '8:00 AM – 9:00 PM (Daily)',
+    delivery_charge: Math.max(0, Number(document.getElementById('settingDeliveryFee')?.value || 0)),
     phone: document.getElementById('settingWhatsApp').value.trim(),
     stock_hold_minutes: parseInt(document.getElementById('settingHoldMinutes').value),
     week_start_day: document.getElementById('settingWeekStartDay')?.value || 'Monday',
@@ -1445,25 +1653,103 @@ async function saveSettings(e) {
   }
 }
 
+let cachedStaffList = [];
 async function loadStaff() {
   try {
     const res = await fetch(`${API_BASE}/staff`, { headers: getAuthHeaders() });
     const data = await res.json();
+    cachedStaffList = data.staff || [];
 
     const tbody = document.getElementById('staffTbody');
-    tbody.innerHTML = (data.staff || []).map(u => `
-      <tr>
-        <td><strong>${u.name}</strong></td>
-        <td>${u.email}</td>
-        <td>
-          <span class="user-role-badge role-${u.role}">${u.role.toUpperCase()}</span>
-        </td>
-        <td style="font-size:0.85rem; color:var(--muted);">
-          ${u.role === 'owner' ? 'Full Access (All Tabs, Reports, Prices)' : 'Restricted (Orders, Inventory, POS only)'}
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = cachedStaffList.map(u => {
+      const isActive = u.is_active !== false;
+      const isSelf = currentUser && currentUser.id === u.id;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(u.name)}</strong></td>
+          <td>${escapeHtml(u.email)}</td>
+          <td>
+            <span class="user-role-badge role-${escapeHtml(u.role)}">${escapeHtml(u.role.toUpperCase())}</span>
+          </td>
+          <td>
+            <span class="badge ${isActive ? 'badge-active' : 'badge-inactive'}">${isActive ? 'Active' : 'Inactive'}</span>
+          </td>
+          <td style="font-size:0.85rem; color:var(--muted);">
+            ${u.role === 'owner' ? 'Full Access (All Tabs, Reports, Prices)' : 'Restricted (Orders, Inventory, POS only)'}
+          </td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEditStaffModal('${escapeHtml(u.id)}')">Edit</button>
+            ${!isSelf ? `
+              <button type="button" class="btn btn-secondary btn-sm" style="margin-left:4px; ${isActive ? 'color:var(--danger);' : 'color:var(--success);'}" onclick="toggleStaffActive('${escapeHtml(u.id)}', ${!isActive})">
+                ${isActive ? 'Deactivate' : 'Reactivate'}
+              </button>
+            ` : ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
   } catch (e) {}
+}
+
+function openEditStaffModal(id) {
+  const user = cachedStaffList.find(u => u.id === id);
+  if (!user) return;
+  document.getElementById('editStaffId').value = user.id;
+  document.getElementById('editStaffName').value = user.name;
+  document.getElementById('editStaffEmail').value = user.email;
+  document.getElementById('editStaffRole').value = user.role;
+  document.getElementById('editStaffPassword').value = '';
+  document.getElementById('editStaffModal').style.display = 'flex';
+}
+
+async function submitEditStaff(e) {
+  e.preventDefault();
+  const id = document.getElementById('editStaffId').value;
+  const payload = {
+    name: document.getElementById('editStaffName').value.trim(),
+    email: document.getElementById('editStaffEmail').value.trim(),
+    role: document.getElementById('editStaffRole').value
+  };
+  const newPassword = document.getElementById('editStaffPassword').value;
+  if (newPassword.trim()) payload.password = newPassword;
+
+  try {
+    const res = await fetch(`${API_BASE}/staff/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || 'Failed to update staff account');
+      return;
+    }
+    alert('Staff account updated successfully.');
+    closeModal('editStaffModal');
+    loadStaff();
+  } catch (err) {
+    alert('Server error updating staff account');
+  }
+}
+
+async function toggleStaffActive(id, nextActive) {
+  const action = nextActive ? 'reactivate' : 'deactivate';
+  if (!confirm(`Are you sure you want to ${action} this staff account?`)) return;
+  try {
+    const res = await fetch(`${API_BASE}/staff/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ is_active: nextActive })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      alert(data.error || `Failed to ${action} staff account`);
+      return;
+    }
+    loadStaff();
+  } catch (err) {
+    alert(`Server error trying to ${action} staff account`);
+  }
 }
 
 function openAddStaffModal() {

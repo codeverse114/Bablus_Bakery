@@ -5,6 +5,17 @@
 
 const store = require('../models/store');
 const invoiceService = require('../services/invoiceService');
+const { getDeliveryAreas, findDeliveryArea } = require('../config/deliveryAreas');
+
+exports.getDeliveryAreas = (req, res) => {
+  const isWholesale = req.query.type === 'wholesale' || Boolean(req.user && req.user.is_wholesale);
+  res.json({
+    success: true,
+    type: isWholesale ? 'wholesale' : 'retail',
+    operating_hours: store.settings.operating_hours || '8:00 AM – 9:00 PM (Daily)',
+    areas: getDeliveryAreas(isWholesale)
+  });
+};
 
 exports.getProducts = (req, res) => {
   try {
@@ -66,6 +77,15 @@ exports.validateCart = (req, res) => {
 
 exports.startCheckout = (req, res) => {
   try {
+    const isSafeMode = (process.env.NODE_ENV === 'production' && !store.persistenceEnabled) || process.env.SIMULATE_DB_OFFLINE === 'true';
+    if (isSafeMode) {
+      return res.status(503).json({
+        success: false,
+        code: 'DB_OFFLINE_SAFE_MODE',
+        error: 'Online ordering is temporarily paused while our database reconnects. Please order directly on WhatsApp (+91 8219775396). Open 8:00 AM – 9:00 PM.'
+      });
+    }
+
     const { items = [], customer = {}, inShop = false } = req.body;
 
     const phoneClean = (customer.mobile || '').replace(/\D/g, '');
@@ -90,12 +110,33 @@ exports.startCheckout = (req, res) => {
       });
     }
 
+    const isWholesaleUser = Boolean(req.user && req.user.is_wholesale);
+    let normalizedCustomer = { ...customer, mobile: phoneClean };
+
+    if (customer.delivery_area) {
+      const matchedArea = findDeliveryArea(customer.delivery_area, isWholesaleUser);
+      if (!matchedArea) {
+        return res.status(400).json({
+          success: false,
+          error: isWholesaleUser
+            ? 'Selected delivery area is outside our Punjab & Jammu wholesale delivery zone.'
+            : 'Normal orders deliver to Phagwara & Jalandhar only. For Punjab & Jammu bulk orders, please log in via the Wholesale Portal.'
+        });
+      }
+      normalizedCustomer.pincode = matchedArea.pincode;
+      normalizedCustomer.city = `${matchedArea.city}, ${matchedArea.state}`;
+      normalizedCustomer.delivery_area = matchedArea.label;
+    }
+
+    // Delivery date/time slot only allowed for wholesale orders
+    if (!isWholesaleUser) {
+      delete normalizedCustomer.delivery_date;
+      delete normalizedCustomer.delivery_slot;
+    }
+
     const reservationResult = store.createReservation({
       items,
-      customer: {
-        ...customer,
-        mobile: phoneClean
-      },
+      customer: normalizedCustomer,
       user: req.user,
       inShop
     });
@@ -159,6 +200,23 @@ exports.paymentWebhook = (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+};
+
+exports.lookupOrders = (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) {
+    return res.status(400).json({ success: false, error: 'Enter your order number or 10-digit mobile number.' });
+  }
+  const orders = store.lookupOrders(q);
+  if (!orders.length) {
+    return res.status(404).json({ success: false, error: 'No matching order found. Please check the order number or mobile number.' });
+  }
+  res.json({
+    success: true,
+    count: orders.length,
+    order: orders[0],
+    orders
+  });
 };
 
 exports.trackOrder = (req, res) => {

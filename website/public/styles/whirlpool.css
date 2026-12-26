@@ -11,13 +11,13 @@
 
 .category-tiles-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
 @media (max-width: 768px) {
   .category-tiles-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 }
@@ -27,6 +27,7 @@
   border: 1.5px solid #F2D9A6;
   border-radius: 16px;
   padding: 16px;
+  min-width: 0;
   text-align: center;
   cursor: pointer;
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
@@ -35,6 +36,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow-wrap: break-word;
 }
 
 .category-tile-card:hover {

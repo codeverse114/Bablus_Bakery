@@ -29,7 +29,7 @@ function requireAdminAuth(req, res, next) {
   const userId = token.startsWith('adm-') ? token.slice(4) : token;
   const user = store.adminUsers.find(u => u.id === userId || u.email.toLowerCase() === userId.toLowerCase());
 
-  if (!user) {
+  if (!user || user.is_active === false) {
     return res.status(401).json({
       success: false,
       error: 'Invalid or expired admin session token.'
@@ -64,6 +64,7 @@ router.get('/dashboard', adminController.getDashboard);
 router.get('/products', adminController.getProducts);
 router.post('/products', adminController.createProduct);
 router.put('/products/:id', adminController.updateProduct);
+router.delete('/products/:id', requireOwnerRole, adminController.deleteProduct);
 router.patch('/products/:id/status', adminController.toggleProductStatus);
 
 // 3. Inventory
@@ -76,6 +77,7 @@ router.get('/inventory/log', adminController.getInventoryLog);
 // 4. Orders & POS Offline Sales
 router.get('/orders', adminController.getOrders);
 router.get('/orders/:orderNo', adminController.getOrderById);
+router.patch('/orders/:orderNo', requireOwnerRole, adminController.editOrderDetails);
 router.patch('/orders/:orderNo/status', adminController.updateOrderStatus);
 router.get('/orders/:orderNo/packing-slip', adminController.printPackingSlip);
 router.post('/orders/offline', adminController.createOfflineOrder);
@@ -142,5 +144,6 @@ router.get('/settings', requireOwnerRole, adminController.getSettings);
 router.put('/settings', requireOwnerRole, adminController.updateSettings);
 router.get('/staff', requireOwnerRole, adminController.getStaff);
 router.post('/staff', requireOwnerRole, adminController.addStaff);
+router.patch('/staff/:id', requireOwnerRole, adminController.updateStaff);
 
 module.exports = router;

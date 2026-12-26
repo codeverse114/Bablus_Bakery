@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Wholesale Portal | Backrey Bases</title>
-  <meta name="description" content="Wholesale shopkeeper portal for Backrey Bases commercial pizza bases, burger buns, and bakery supplies.">
+  <meta name="description" content="Wholesale shopkeeper portal for Backrey Bases pav, kulcha, loaves, and commercial bakery supplies.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -115,7 +116,7 @@
           <span class="wholesale-tag-badge">B2B Portal</span>
           <h2 class="font-heading" style="font-size: 1.5rem; margin-top: 8px;">Factory & Shopkeeper Login</h2>
           <p style="font-size: 0.88rem; color: var(--color-text-muted); margin-top: 4px;">
-            Access custom prices, section price lists, and consolidated tax invoices.
+            Access custom prices, delivery slots, and consolidated invoices. Delivering across <strong>All Punjab & Jammu</strong> • Open <strong>8:00 AM – 9:00 PM</strong>.
           </p>
         </div>
 
@@ -156,6 +157,12 @@
           <button type="submit" class="btn-primary" id="btnVerifyOtp" style="width: 100%; min-height: 48px;">
             Verify OTP & Enter
           </button>
+
+          <div style="text-align:center; margin-top:12px;">
+            <button type="button" id="btnResendOtp" class="btn-wholesale-link" style="padding:6px 14px; min-height:36px; font-size:0.82rem;">
+              Resend OTP
+            </button>
+          </div>
         </form>
 
         <!-- REQUEST ACCESS (Blueprint Section 5.9: Replace register with Request access button to WhatsApp) -->
@@ -186,7 +193,7 @@
             <span class="wholesale-tag-badge">Wholesale Active</span>
             <span style="font-size:0.8rem;color:var(--color-stock-in);font-weight:700;">● Verified Account</span>
           </div>
-          <h1 class="font-heading" id="dashShopName" style="font-size: 1.6rem; margin-bottom: 4px;">Pizzeria</h1>
+          <h1 class="font-heading" id="dashShopName" style="font-size: 1.6rem; margin-bottom: 4px;">Wholesale Partner</h1>
           <p id="dashOwnerMeta" style="font-size: 0.9rem; color: var(--color-text-muted);">Owner: Marco Rossi</p>
         </div>
 
@@ -234,8 +241,6 @@
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px;">
           <select id="selectStatementMonth" class="form-input" style="max-width:200px;min-height:38px;padding:6px 12px;font-size:0.88rem;">
-            <option value="October 2026">October 2026</option>
-            <option value="November 2026">November 2026</option>
             <option value="All">All Months</option>
           </select>
 

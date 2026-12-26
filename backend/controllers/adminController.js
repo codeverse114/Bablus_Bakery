@@ -27,7 +27,7 @@ exports.login = (req, res) => {
 
   const user = store.adminUsers.find(u => u.email.toLowerCase() === cleanEmail && u.password === password);
 
-  if (!user) {
+  if (!user || user.is_active === false) {
     const newCount = (attemptInfo.count || 0) + 1;
     store.adminLoginAttempts.set(cleanEmail, {
       count: newCount,
@@ -125,6 +125,32 @@ exports.updateProduct = (req, res) => {
     });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
+  }
+};
+
+exports.deleteProduct = (req, res) => {
+  try {
+    const removed = store.deleteProduct(req.params.id);
+    res.json({
+      success: true,
+      message: `Product "${removed.name}" deleted.`,
+      product: removed
+    });
+  } catch (err) {
+    res.status(404).json({ success: false, error: err.message });
+  }
+};
+
+exports.editOrderDetails = (req, res) => {
+  try {
+    const order = store.editOrderDetails(req.params.orderNo, req.body || {}, req.adminUser);
+    res.json({
+      success: true,
+      message: 'Order details updated successfully.',
+      order
+    });
+  } catch (err) {
+    res.status(404).json({ success: false, error: err.message });
   }
 };
 
@@ -273,8 +299,18 @@ exports.getOrderById = (req, res) => {
 
 exports.updateOrderStatus = (req, res) => {
   try {
-    const { status } = req.body;
-    const order = store.updateOrderStatus(req.params.orderNo, status);
+    const { status, restoreStock = false, reason = '' } = req.body;
+    if (['Cancelled', 'Refunded'].includes(status) && (!req.adminUser || req.adminUser.role !== 'owner')) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only the Owner can cancel or refund orders.'
+      });
+    }
+    const order = store.updateOrderStatus(req.params.orderNo, status, {
+      restoreStock: Boolean(restoreStock),
+      adminUser: req.adminUser,
+      reason: String(reason || '').trim()
+    });
     res.json({
       success: true,
       message: `Order status updated to ${status}.`,
@@ -564,7 +600,48 @@ exports.updateSettings = (req, res) => {
 exports.getStaff = (req, res) => {
   res.json({
     success: true,
-    staff: store.adminUsers.map(u => ({ id: u.id, name: u.name, email: u.email, role: u.role }))
+    staff: store.adminUsers.map(u => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      is_active: u.is_active !== false
+    }))
+  });
+};
+
+exports.updateStaff = (req, res) => {
+  const { id } = req.params;
+  const user = store.adminUsers.find(u => u.id === id);
+  if (!user) {
+    return res.status(404).json({ success: false, error: 'Staff account not found.' });
+  }
+
+  const { name, email, role, is_active, password } = req.body;
+  if (email !== undefined) {
+    const cleanEmail = email.trim().toLowerCase();
+    const conflict = store.adminUsers.find(u => u.id !== id && u.email.toLowerCase() === cleanEmail);
+    if (conflict) {
+      return res.status(400).json({ success: false, error: 'Another account already uses this email.' });
+    }
+    user.email = cleanEmail;
+  }
+  if (name !== undefined && name.trim()) user.name = name.trim();
+  if (role !== undefined && ['owner', 'staff'].includes(role)) user.role = role;
+  if (is_active !== undefined) {
+    if (user.id === req.adminUser.id && !is_active) {
+      return res.status(400).json({ success: false, error: 'You cannot deactivate your own account.' });
+    }
+    user.is_active = Boolean(is_active);
+  }
+  if (password !== undefined && String(password).trim().length > 0) {
+    user.password = String(password);
+  }
+
+  res.json({
+    success: true,
+    message: 'Staff account updated successfully.',
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, is_active: user.is_active !== false }
   });
 };
 

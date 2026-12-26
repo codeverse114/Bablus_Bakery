@@ -8,11 +8,16 @@ const store = require('../models/store');
 
 // Health Check Endpoint for Render / Uptime Monitoring
 router.get('/api/health', (req, res) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  const dbOffline = !store.persistenceEnabled;
+  const safeMode = (isProd && dbOffline) || process.env.SIMULATE_DB_OFFLINE === 'true';
   res.status(200).json({
     ok: true,
-    status: 'healthy',
+    status: safeMode ? 'degraded_db_offline' : 'healthy',
     env: process.env.NODE_ENV || 'development',
     persistence: store.persistenceEnabled ? 'postgres' : 'memory',
+    db_offline_safe_mode: safeMode,
+    checkout_paused: safeMode,
     uptime: Math.round(process.uptime())
   });
 });

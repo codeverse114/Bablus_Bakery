@@ -111,6 +111,16 @@ const API = {
       throw new Error(data.error || 'Unable to find order.');
     }
     return data;
+  },
+
+  async lookupOrders(query) {
+    const params = new URLSearchParams({ q: query });
+    const res = await fetch(`${this.baseUrl}/orders/lookup?${params.toString()}`);
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'No matching order found.');
+    }
+    return data;
   }
 };
 

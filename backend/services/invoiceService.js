@@ -16,12 +16,12 @@ function generateInvoicePDF(order, streamOrRes) {
   doc.rect(40, 40, 515, 65).fill('#FFF8F0');
   
   doc.fillColor('#C05621').font('Helvetica-Bold').fontSize(22).text('BACKREY BASES', 55, 52);
-  doc.fillColor('#74645A').font('Helvetica').fontSize(9).text('Artisanal Pizza Bases, Gourmet Burger Buns & Breads', 55, 78);
-  doc.text('Indiranagar, Bengaluru, Karnataka | Phone: +91 8219775396', 55, 90);
+  doc.fillColor('#74645A').font('Helvetica').fontSize(9).text('Fresh Bombay Pav, Soft Kulchas & Artisanal Loaves', 55, 78);
+  doc.text('Punjab | Open 8:00 AM – 9:00 PM Daily | Phone: +91 8219775396', 55, 90);
 
   doc.fillColor('#2D231E').font('Helvetica-Bold').fontSize(16).text('TAX INVOICE', 420, 52, { align: 'right' });
   doc.font('Helvetica').fontSize(9).fillColor('#6B5B52');
-  doc.text(`Invoice #: INV-${order.orderNo}`, 420, 74, { align: 'right' });
+  doc.text(`Invoice #: ${order.invoiceNo || ('INV-' + order.orderNo)}`, 420, 74, { align: 'right' });
   doc.text(`Date: ${new Date(order.createdAt).toLocaleDateString('en-IN')}`, 420, 88, { align: 'right' });
 
   doc.moveDown(3);
@@ -112,14 +112,23 @@ function generatePackingSlipPDF(order, streamOrRes) {
   const c = order.customer || {};
   const addrParts = [c.address, c.landmark ? `Near ${c.landmark}` : '', c.city].filter(Boolean);
   const fullAddr = addrParts.join(', ') || 'Walk-in / Self Pickup';
-  const notesText = c.notes || order.internalNotes || '';
+  const slotLine = [c.delivery_date, c.delivery_slot].filter(Boolean).join(' • ');
+  const combinedNotes = [
+    c.notes ? `Customer Note: ${c.notes}` : '',
+    order.internalNotes ? `Kitchen / Address Correction Note: ${order.internalNotes}` : ''
+  ].filter(Boolean).join('\n');
 
-  doc.rect(40, 115, 515, 76).fill('#F3ECE4');
+  const boxHeight = slotLine ? 92 : 76;
+  doc.rect(40, 115, 515, boxHeight).fill('#F3ECE4');
   doc.fillColor('#2D231E').font('Helvetica-Bold').fontSize(11).text('PACK & DELIVER FOR:', 50, 123);
   doc.font('Helvetica').fontSize(10).text(`${c.name || 'Customer'}  (Ph: +91 ${c.mobile || '—'})`, 50, 139);
   doc.font('Helvetica').fontSize(9.5).text(`Address: ${fullAddr}`, 50, 154, { width: 495 });
+  if (slotLine) {
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#9A3412').text(`Delivery Slot: ${slotLine}`, 50, 182);
+    doc.fillColor('#2D231E');
+  }
 
-  let curY = 205;
+  let curY = 115 + boxHeight + 16;
   doc.font('Helvetica-Bold').fontSize(11).text('ITEMS TO PACK:', 40, curY);
   curY += 20;
 
@@ -128,10 +137,10 @@ function generatePackingSlipPDF(order, streamOrRes) {
     curY += 24;
   });
 
-  if (notesText) {
+  if (combinedNotes) {
     curY += 16;
-    doc.font('Helvetica-Bold').fontSize(10).text(`Delivery / Kitchen Notes:`, 40, curY);
-    doc.font('Helvetica').fontSize(9).text(notesText, 40, curY + 14, { width: 515 });
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#9A3412').text('Delivery / Kitchen / Correction Notes:', 40, curY);
+    doc.font('Helvetica').fontSize(9.5).fillColor('#2D231E').text(combinedNotes, 40, curY + 15, { width: 515 });
   }
 
   doc.end();
@@ -318,7 +327,7 @@ function generateQrPosterPDF(res, storeSettings = {}) {
 
   // Header
   doc.font('Helvetica-Bold').fontSize(26).fillColor('#C05621').text('BACKREY BASES', 50, 90, { align: 'center' });
-  doc.font('Helvetica').fontSize(12).fillColor('#74645A').text('Artisanal Pizza Bases & Gourmet Burger Buns', 50, 125, { align: 'center' });
+  doc.font('Helvetica').fontSize(12).fillColor('#74645A').text('Fresh Bombay Pav, Soft Kulchas & Artisanal Loaves', 50, 125, { align: 'center' });
 
   doc.moveDown(2);
   doc.font('Helvetica-Bold').fontSize(18).fillColor('#2D231E').text('SCAN HERE TO ORDER & PAY', 50, 175, { align: 'center' });
@@ -348,12 +357,13 @@ function generateQrPosterPDF(res, storeSettings = {}) {
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#2D231E').text('HOW TO ORDER:', 100, 600);
   doc.font('Helvetica').fontSize(10).fillColor('#74645A');
   doc.text('1. Scan the code using your mobile camera or Google Lens / Pay.', 100, 622);
-  doc.text('2. Pick your artisanal pizza bases, gourmet buns, or rustic loaves.', 100, 642);
-  doc.text('3. Pay securely via UPI / Card. Pick up fresh from the bakery counter!', 100, 662);
+  doc.text('2. Pick your fresh pav, kulchas, or artisanal loaves.', 100, 642);
+  doc.text('3. Order securely online. Open 8:00 AM – 9:00 PM daily!', 100, 662);
 
   // Footer contact
   doc.font('Helvetica').fontSize(9).fillColor('#9C8C83');
-  doc.text('Indiranagar, Bengaluru | WhatsApp: +91 8219775396 | support@backreybases.in', 50, 740, { align: 'center' });
+  const footerAddr = storeSettings && storeSettings.business_address ? `${storeSettings.business_address} | ` : 'Punjab | ';
+  doc.text(`${footerAddr}WhatsApp: +91 8219775396 | contact@backreybases.in`, 50, 740, { align: 'center' });
 
   doc.end();
 }

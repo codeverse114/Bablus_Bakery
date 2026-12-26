@@ -13,10 +13,11 @@ class Store {
     // 1. Settings (Blueprint Admin 3.15 & Customer 10)
     this.settings = {
       business_name: "Backrey Bases",
-      business_address: "14/2, 100ft Road, Indiranagar, Bengaluru, Karnataka - 560038",
+      business_address: "", // Owner will add later
+      operating_hours: "8:00 AM – 9:00 PM (Daily)",
       phone: "8219775396",
       email: "contact@backreybases.in",
-      state: "Karnataka",
+      state: "Punjab",
       gstin: "", // Blank on hold as per Section 11
       invoice_prefix: "INV",
       next_invoice_number: 1001,
@@ -1330,19 +1331,55 @@ class Store {
   // ==========================================
   // ORDER STATUS & DETAIL (Blueprint 3.7 & Test O2)
   // ==========================================
-  updateOrderStatus(orderNo, newStatus) {
+  updateOrderStatus(orderNo, newStatus, { restoreStock = false, adminUser = null, reason = '' } = {}) {
     const order = this.orders.find(o => o.orderNo === orderNo);
     if (!order) throw new Error("Order not found");
 
-    const validStatuses = ['Paid', 'Packed', 'Out for delivery', 'Delivered'];
-    if (!validStatuses.includes(newStatus)) throw new Error("Invalid order status");
+    const fulfillmentStatuses = ['Paid', 'Packed', 'Out for delivery', 'Delivered'];
+    const terminalStatuses = ['Cancelled', 'Refunded'];
+    if (!fulfillmentStatuses.includes(newStatus) && !terminalStatuses.includes(newStatus)) {
+      throw new Error("Invalid order status");
+    }
 
+    const wasClosed = terminalStatuses.includes(order.status);
     order.status = newStatus;
     const now = new Date();
 
+    if (terminalStatuses.includes(newStatus)) {
+      if (reason) {
+        order.internalNotes = (order.internalNotes ? order.internalNotes + "\n" : "") + `[${newStatus}] ${reason}`;
+      }
+      if (restoreStock && !wasClosed) {
+        const orderLocation = order.stock_location_id || ((order.section === 'factory') ? 'loc-factory' : 'loc-shop');
+        for (const item of (order.items || [])) {
+          const product = this.products.find(p => p.id === item.id);
+          const pieces = item.pieces || ((item.unit === 'pack') ? (item.quantity * (item.pack_unit_size || 1)) : (item.quantity || 0));
+          if (product && pieces > 0) {
+            const prevStock = product.stock;
+            product.stock += pieces;
+            this.setLocationStock(orderLocation, item.id, this.getLocationStock(orderLocation, item.id) + pieces);
+            this.inventoryLog.unshift({
+              id: "log-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+              productId: product.id,
+              productName: product.name,
+              type: "ADJUST",
+              quantityChange: pieces,
+              previousStock: prevStock,
+              newStock: product.stock,
+              reason: `Stock restored — Order #${order.orderNo} ${newStatus}`,
+              orderNo: order.orderNo,
+              user: adminUser ? adminUser.name : "Owner",
+              timestamp: now.toISOString()
+            });
+          }
+        }
+      }
+      return order;
+    }
+
     // Update status steps progress
-    const idx = validStatuses.indexOf(newStatus);
-    order.statusSteps = validStatuses.map((st, i) => ({
+    const idx = fulfillmentStatuses.indexOf(newStatus);
+    order.statusSteps = fulfillmentStatuses.map((st, i) => ({
       label: st,
       done: i <= idx,
       time: i === idx ? now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined
@@ -1359,7 +1396,8 @@ class Store {
   }
 
   getOrder(orderNo, phone = null) {
-    const order = this.orders.find(o => o.orderNo === orderNo);
+    const cleanQuery = String(orderNo || '').trim().toLowerCase();
+    const order = this.orders.find(o => String(o.orderNo || '').toLowerCase() === cleanQuery);
     if (!order) return null;
 
     if (phone && order.customer && order.customer.mobile) {
@@ -1368,6 +1406,43 @@ class Store {
       if (clean1 !== clean2) return { error: 'Phone number does not match order record.' };
     }
     return order;
+  }
+
+  lookupOrders(query = '') {
+    const raw = String(query || '').trim();
+    if (!raw) return [];
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 10 && !raw.toUpperCase().startsWith('BB-')) {
+      return this.orders
+        .filter(o => o.customer && this.cleanMobile(o.customer.mobile) === digits)
+        .slice()
+        .reverse();
+    }
+    const exact = this.orders.find(o => String(o.orderNo || '').toLowerCase() === raw.toLowerCase());
+    return exact ? [exact] : [];
+  }
+
+  editOrderDetails(orderNo, updates = {}, adminUser = null) {
+    const order = this.orders.find(o => o.orderNo === orderNo);
+    if (!order) throw new Error("Order not found");
+
+    // Customer name, mobile, address, and landmark are intentionally locked after payment.
+    // Only delivery date/time slot (wholesale) and internal/packing slip notes can be updated.
+    order.customer = order.customer || {};
+    if (updates.delivery_date !== undefined) order.customer.delivery_date = String(updates.delivery_date).trim();
+    if (updates.delivery_slot !== undefined) order.customer.delivery_slot = String(updates.delivery_slot).trim();
+    if (updates.internalNotes !== undefined) order.internalNotes = String(updates.internalNotes).trim();
+
+    order.updatedAt = new Date().toISOString();
+    order.updatedBy = adminUser ? adminUser.name : 'Owner';
+    return order;
+  }
+
+  deleteProduct(productId) {
+    const idx = this.products.findIndex(p => p.id === productId);
+    if (idx < 0) throw new Error("Product not found");
+    const [removed] = this.products.splice(idx, 1);
+    return removed;
   }
 
   getWholesaleOrders(customerIdOrWholesalerId) {

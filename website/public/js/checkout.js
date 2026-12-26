@@ -21,14 +21,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   const custMobile = document.getElementById('custMobile');
   const custEmail = document.getElementById('custEmail');
   const custAddress = document.getElementById('custAddress');
+  const custDeliveryArea = document.getElementById('custDeliveryArea');
   const custPincode = document.getElementById('custPincode');
   const custLandmark = document.getElementById('custLandmark');
   const custCity = document.getElementById('custCity');
   const custNotes = document.getElementById('custNotes');
+  const deliveryZoneHint = document.getElementById('deliveryZoneHint');
+  const wholesaleSlotGroup = document.getElementById('wholesaleSlotGroup');
+  const custDeliveryDate = document.getElementById('custDeliveryDate');
+  const custDeliverySlot = document.getElementById('custDeliverySlot');
 
   const errName = document.getElementById('errName');
   const errMobile = document.getElementById('errMobile');
   const errAddress = document.getElementById('errAddress');
+  const errDeliveryArea = document.getElementById('errDeliveryArea');
   const errPincode = document.getElementById('errPincode');
 
   // Razorpay Simulation Modal
@@ -73,24 +79,106 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   renderCheckoutSummary(validatedCart);
 
+  // Check DB-offline safe mode and pause Pay Now so no order is lost in memory
+  try {
+    const healthRes = await fetch('/api/health');
+    const healthData = await healthRes.json();
+    if (healthData && healthData.db_offline_safe_mode) {
+      holdBannerArea.innerHTML = `
+        <div class="cart-alert-box" style="background:#FEF3C7; color:#92400E; border-color:#FCD34D; margin-bottom:20px;">
+          ⚠️ <strong>Online ordering is temporarily paused</strong> while our system reconnects to the database. Please place your order on <a href="https://wa.me/918219775396" target="_blank" style="text-decoration:underline; color:#92400E;">WhatsApp (+91 8219775396)</a>. Open 8:00 AM – 9:00 PM.
+        </div>
+      `;
+      btnPayNow.disabled = true;
+      payBtnText.textContent = 'Ordering Temporarily Paused';
+    }
+  } catch (e) {}
+
   // Pre-fill saved partner/wholesale address if logged in (Blueprint 3.10 & Addendum Section 8)
   const savedWholesale = localStorage.getItem('backrey_wholesale_user');
   const collectFromGroup = document.getElementById('collectFromGroup');
   const custCollectFrom = document.getElementById('custCollectFrom');
+  let isWholesaleSession = false;
+  let deliveryAreasList = [];
+
   if (savedWholesale) {
     try {
       const wProfile = JSON.parse(savedWholesale);
+      isWholesaleSession = Boolean(wProfile.section && wProfile.section !== 'regular');
       if ((wProfile.owner_name || wProfile.name) && !custName.value) custName.value = wProfile.owner_name || wProfile.name;
       if (wProfile.mobile && !custMobile.value) custMobile.value = wProfile.mobile;
       if (wProfile.email && !custEmail.value) custEmail.value = wProfile.email;
       if (wProfile.address && !custAddress.value) custAddress.value = wProfile.address;
-      if (wProfile.state && !custCity.value) custCity.value = wProfile.state;
       if (wProfile.section === 'shopkeeper' && collectFromGroup && validatedCart && validatedCart.use_separate_shop_stock) {
         collectFromGroup.style.display = 'block';
+      }
+      if (isWholesaleSession && wholesaleSlotGroup) {
+        wholesaleSlotGroup.style.display = 'block';
+        if (custDeliveryDate && !custDeliveryDate.value) {
+          const tomorrow = new Date(Date.now() + 86400000);
+          custDeliveryDate.min = new Date().toISOString().split('T')[0];
+          custDeliveryDate.value = tomorrow.toISOString().split('T')[0];
+        }
       }
       showToast(`Saved partner profile loaded for ${wProfile.shop_name || wProfile.name}`);
     } catch (e) {}
   }
+
+  // Load Delivery Areas dropdown (Retail: Phagwara & Jalandhar | Wholesale: All Punjab & Jammu)
+  async function loadDeliveryAreas() {
+    if (!custDeliveryArea) return;
+    try {
+      const areaType = isWholesaleSession ? 'wholesale' : 'retail';
+      const res = await fetch(`/api/delivery-areas?type=${areaType}`);
+      const data = await res.json();
+      deliveryAreasList = data.areas || [];
+
+      const groups = {};
+      deliveryAreasList.forEach(a => {
+        if (!groups[a.group]) groups[a.group] = [];
+        groups[a.group].push(a);
+      });
+
+      const placeholder = isWholesaleSession
+        ? 'Select Punjab or Jammu delivery location...'
+        : 'Select Phagwara or Jalandhar area...';
+
+      let html = `<option value="">${placeholder}</option>`;
+      Object.keys(groups).forEach(groupName => {
+        html += `<optgroup label="${groupName}">`;
+        groups[groupName].forEach(a => {
+          html += `<option value="${a.label}">${a.label} (${a.pincode})</option>`;
+        });
+        html += `</optgroup>`;
+      });
+      custDeliveryArea.innerHTML = html;
+
+      if (deliveryZoneHint && isWholesaleSession) {
+        deliveryZoneHint.innerHTML = 'Wholesale / Bulk orders deliver across <strong>All Punjab & Jammu</strong>. Pincode auto-fills when you pick a location.';
+      }
+    } catch (err) {
+      custDeliveryArea.innerHTML = '<option value="">Unable to load delivery areas</option>';
+    }
+  }
+
+  if (custDeliveryArea) {
+    custDeliveryArea.addEventListener('change', () => {
+      const selected = deliveryAreasList.find(a => a.label === custDeliveryArea.value);
+      if (selected) {
+        custPincode.value = selected.pincode;
+        custCity.value = `${selected.city}, ${selected.state}`;
+        if (errDeliveryArea) errDeliveryArea.style.display = 'none';
+        errPincode.style.display = 'none';
+        custDeliveryArea.classList.remove('input-error');
+        custPincode.classList.remove('input-error');
+      } else {
+        custPincode.value = '';
+        custCity.value = '';
+      }
+    });
+  }
+
+  await loadDeliveryAreas();
 
   function renderCheckoutSummary(validated) {
     checkoutItemsList.innerHTML = '';
@@ -188,6 +276,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       custAddress.classList.remove('input-error');
     }
 
+    if (custDeliveryArea && !custDeliveryArea.value) {
+      if (errDeliveryArea) errDeliveryArea.style.display = 'block';
+      custDeliveryArea.classList.add('input-error');
+      valid = false;
+    } else if (custDeliveryArea) {
+      if (errDeliveryArea) errDeliveryArea.style.display = 'none';
+      custDeliveryArea.classList.remove('input-error');
+    }
+
     const cleanPincode = custPincode.value.replace(/\D/g, '');
     if (!cleanPincode || cleanPincode.length !== 6) {
       errPincode.style.display = 'block';
@@ -281,10 +378,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         name: custName.value.trim(),
         mobile: custMobile.value.replace(/\D/g, ''),
         email: custEmail.value.trim(),
-        address: `${custAddress.value.trim()}, Pincode: ${custPincode.value.trim()}`,
+        delivery_area: custDeliveryArea ? custDeliveryArea.value : '',
+        pincode: custPincode.value.trim(),
+        address: `${custAddress.value.trim()}${custDeliveryArea && custDeliveryArea.value ? ', ' + custDeliveryArea.value : ''}, Pincode: ${custPincode.value.trim()}`,
         landmark: custLandmark.value.trim(),
         city: custCity.value.trim(),
         notes: custNotes.value.trim(),
+        delivery_date: (isWholesaleSession && custDeliveryDate) ? custDeliveryDate.value : undefined,
+        delivery_slot: (isWholesaleSession && custDeliverySlot) ? custDeliverySlot.value : undefined,
         collect_from: (collectFromGroup && collectFromGroup.style.display !== 'none' && custCollectFrom) ? custCollectFrom.value : undefined
       };
 

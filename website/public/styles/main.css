@@ -13,7 +13,7 @@
 html, body {
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden; /* Guarantee Test S4: No sideways scroll */
+  overflow-x: clip; /* Guarantee Test S4: No sideways scroll without breaking sticky */
   background-color: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family-body);
@@ -63,6 +63,7 @@ button {
 .container {
   width: 100%;
   max-width: 1140px;
+  min-width: 0;
   margin-left: auto;
   margin-right: auto;
   padding-left: 16px;
@@ -90,6 +91,8 @@ button {
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-width: 0;
+  gap: 8px;
 }
 
 .brand-logo {
@@ -97,6 +100,8 @@ button {
   align-items: center;
   gap: 10px;
   text-decoration: none;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .brand-icon-wrap {
@@ -137,6 +142,28 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .brand-subtitle {
+    display: none;
+  }
+  .brand-title {
+    font-size: 1rem;
+  }
+  .btn-wholesale-link {
+    font-size: 0.75rem;
+    padding: 6px 10px;
+    min-height: 36px;
+  }
+  .header-track-link {
+    display: none;
+  }
+  .btn-header-cart {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
 }
 
 .btn-wholesale-link {
@@ -481,10 +508,8 @@ button {
 
 /* Stock Badges (Blueprint 3.2: Live Stock Badges) */
 .stock-badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 4px 9px;
+  position: static;
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
   font-size: 0.72rem;
   font-weight: 700;
@@ -492,6 +517,20 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+}
+
+.product-image-wrap .stock-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.stock-badge.badge-cancelled,
+.stock-badge.badge-refunded {
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid rgba(185, 28, 28, 0.25);
 }
 
 .stock-badge.badge-in-stock {
@@ -743,8 +782,8 @@ button {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 100%;
-  max-width: 440px;
+  width: min(100vw, 440px);
+  max-width: 100%;
   background: var(--color-surface);
   z-index: 101;
   display: flex;
@@ -752,6 +791,7 @@ button {
   box-shadow: var(--shadow-drawer);
   transform: translateX(100%);
   transition: transform var(--transition-normal);
+  overflow-x: hidden;
 }
 
 .cart-drawer.open {
@@ -811,6 +851,7 @@ button {
 
 .cart-item-info {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1044,7 +1085,8 @@ button {
 .modal-action-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   padding-top: 16px;
   border-top: 1px solid var(--color-border);
 }
@@ -1068,6 +1110,111 @@ button {
   box-shadow: 0 -4px 14px rgba(45, 35, 30, 0.08);
   transform: translateY(100%);
   transition: transform var(--transition-bounce);
+}
+
+@media (min-width: 768px) {
+  .mobile-cart-bar {
+    display: none;
+  }
+}
+
+/* =========================================
+   POLICY PAGES & INLINE ERROR BANNER
+   ========================================= */
+.policy-page-main {
+  padding-top: 28px;
+  padding-bottom: 56px;
+}
+
+.policy-card {
+  max-width: 780px;
+  margin: 0 auto;
+  line-height: 1.7;
+  color: var(--color-text);
+}
+
+.policy-kicker {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  margin-bottom: 6px;
+}
+
+.policy-title {
+  font-size: 1.85rem;
+  margin-bottom: 4px;
+}
+
+.policy-updated {
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+  margin-bottom: 18px;
+}
+
+.policy-card h2 {
+  font-size: 1.12rem;
+  margin: 22px 0 8px;
+  color: var(--color-text);
+}
+
+.policy-card p {
+  font-size: 0.94rem;
+  color: #4A3D35;
+  margin-bottom: 10px;
+}
+
+.policy-card ul,
+.policy-card ol {
+  padding-left: 20px;
+  margin-bottom: 12px;
+  font-size: 0.93rem;
+  color: #4A3D35;
+}
+
+.policy-card li {
+  margin-bottom: 6px;
+}
+
+.policy-callout {
+  background: #FFF7ED;
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin: 16px 0;
+  font-size: 0.94rem;
+  color: #7C2D12;
+}
+
+.policy-contact-box {
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-top: 10px;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.policy-contact-box a,
+.policy-inline-link {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.inline-error-banner {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: none;
 }
 
 .mobile-cart-bar.visible {

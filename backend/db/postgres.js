@@ -50,9 +50,9 @@ async function upsertAll(client, store) {
   // 2. Admin Users
   for (const u of store.adminUsers) {
     await client.query(
-      `INSERT INTO admin_users (id, email, name, role, password) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, role = EXCLUDED.role, password = EXCLUDED.password`,
-      [u.id, u.email, u.name, u.role, u.password]
+      `INSERT INTO admin_users (id, email, name, role, password, is_active) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, role = EXCLUDED.role, password = EXCLUDED.password, is_active = EXCLUDED.is_active`,
+      [u.id, u.email, u.name, u.role, u.password, u.is_active !== false]
     );
   }
 
@@ -154,7 +154,7 @@ async function upsertAll(client, store) {
       `INSERT INTO orders (order_no, invoice_no, reservation_id, payment_id, customer_id, wholesaler_id, section, price_list_id, stock_location_id, customer_json, items_json, subtotal, delivery_charge, tax_gst, grand_total, status, status_steps_json, channel, tag, payment_mode, internal_notes, expected_delivery, created_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22,$23)
        ON CONFLICT (order_no) DO UPDATE SET
-         status=EXCLUDED.status, status_steps_json=EXCLUDED.status_steps_json, internal_notes=EXCLUDED.internal_notes`,
+         status=EXCLUDED.status, status_steps_json=EXCLUDED.status_steps_json, internal_notes=EXCLUDED.internal_notes, customer_json=EXCLUDED.customer_json`,
       [
         o.orderNo, o.invoiceNo || null, o.reservationId || null, o.paymentId || null,
         o.customerId || null, o.wholesalerId || null, o.section || 'regular', o.price_list_id || null,

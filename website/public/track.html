@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Track Order | Backrey Bases</title>
-  <meta name="description" content="Track your artisanal pizza bases and burger buns order delivery status.">
+  <meta name="description" content="Track your Backrey Bases pav, kulcha, and loaf order delivery status.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,26 +47,24 @@
       <div class="checkout-card" id="trackLookupCard">
         <h1 class="font-heading" style="font-size: 1.4rem; margin-bottom: 8px;">Track Your Order</h1>
         <p style="font-size: 0.88rem; color: var(--color-text-muted); margin-bottom: 20px;">
-          Enter your order number and 10-digit mobile number to view live kitchen and delivery status.
+          Enter either your <strong>order number</strong> (e.g. BB-123456) or your <strong>10-digit mobile number</strong> to view live status.
         </p>
+
+        <div class="inline-error-banner" id="trackErrorBanner" role="alert"></div>
 
         <form id="trackForm" novalidate>
           <div class="form-group">
-            <label class="form-label" for="trackOrderNo">Order Number <span class="req">*</span></label>
-            <input type="text" id="trackOrderNo" class="form-input" placeholder="e.g. BB-123456" required>
-            <span class="inline-error-msg" id="errTrackOrderNo">Please enter your order number.</span>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="trackPhone">Mobile Number (10 digits) <span class="req">*</span></label>
-            <input type="tel" id="trackPhone" class="form-input" placeholder="e.g. 9876543210" maxlength="10" required>
-            <span class="inline-error-msg" id="errTrackPhone">Enter a 10-digit mobile number.</span>
+            <label class="form-label" for="trackQuery">Order Number or Mobile Number <span class="req">*</span></label>
+            <input type="text" id="trackQuery" class="form-input" placeholder="e.g. BB-123456 or 9876543210" required>
+            <span class="inline-error-msg" id="errTrackQuery">Enter an order number or a 10-digit mobile number.</span>
           </div>
 
           <button type="submit" class="btn-primary" id="btnSubmitTrack" style="width: 100%; min-height: 48px; margin-top: 10px;">
             Find Order
           </button>
         </form>
+
+        <div id="trackMatchesList" style="display:none; margin-top: 16px; border-top: 1px dashed var(--color-border); padding-top: 14px;"></div>
       </div>
 
       <!-- Result Card (Timeline & Details) -->
@@ -129,17 +128,29 @@
     </div>
   </main>
 
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top:0;border-top:none;">
+        <span>Need help? Open 8:00 AM – 9:00 PM • <a href="https://wa.me/918219775396" target="_blank" style="text-decoration:underline;color:#FEEBC8;">WhatsApp +91 8219775396</a></span>
+        <div class="footer-links">
+          <a href="/privacy" class="footer-link">Privacy Policy</a>
+          <a href="/terms" class="footer-link">Terms & Conditions</a>
+          <a href="/no-refund" class="footer-link">No-Refund Policy</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="/js/api.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       const trackForm = document.getElementById('trackForm');
-      const trackOrderNo = document.getElementById('trackOrderNo');
-      const trackPhone = document.getElementById('trackPhone');
-      const errTrackOrderNo = document.getElementById('errTrackOrderNo');
-      const errTrackPhone = document.getElementById('errTrackPhone');
-      const trackLookupCard = document.getElementById('trackLookupCard');
+      const trackQuery = document.getElementById('trackQuery');
+      const errTrackQuery = document.getElementById('errTrackQuery');
+      const trackErrorBanner = document.getElementById('trackErrorBanner');
+      const trackMatchesList = document.getElementById('trackMatchesList');
       const trackResultCard = document.getElementById('trackResultCard');
       const resOrderNo = document.getElementById('resOrderNo');
       const resStatusBadge = document.getElementById('resStatusBadge');
@@ -152,92 +163,99 @@
       const urlParams = new URLSearchParams(window.location.search);
       const urlOrder = urlParams.get('orderNo');
       const urlPhone = urlParams.get('phone');
+      const urlQ = urlParams.get('q') || urlOrder || urlPhone;
 
-      if (urlOrder) trackOrderNo.value = urlOrder;
-      if (urlPhone) trackPhone.value = urlPhone;
-
-      if (urlOrder && urlPhone) {
-        performTrack(urlOrder, urlPhone);
+      if (urlQ) {
+        trackQuery.value = urlQ;
+        performLookup(urlQ);
       }
-
-      trackPhone.addEventListener('input', () => {
-        trackPhone.value = trackPhone.value.replace(/\D/g, '').slice(0, 10);
-      });
 
       trackForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        const orderNo = trackOrderNo.value.trim();
-        const phone = trackPhone.value.replace(/\D/g, '');
-
-        let valid = true;
-        if (!orderNo) {
-          errTrackOrderNo.style.display = 'block';
-          valid = false;
-        } else {
-          errTrackOrderNo.style.display = 'none';
+        const q = trackQuery.value.trim();
+        if (!q) {
+          errTrackQuery.style.display = 'block';
+          return;
         }
-
-        if (!phone || phone.length !== 10) {
-          errTrackPhone.style.display = 'block';
-          valid = false;
-        } else {
-          errTrackPhone.style.display = 'none';
-        }
-
-        if (valid) {
-          performTrack(orderNo, phone);
-        }
+        errTrackQuery.style.display = 'none';
+        performLookup(q);
       });
 
-      async function performTrack(orderNo, phone) {
+      function renderOrderResult(order) {
+        resOrderNo.textContent = `Order #${order.orderNo}`;
+        resStatusBadge.textContent = order.status || 'Paid';
+        const isClosed = ['Cancelled', 'Refunded'].includes(order.status);
+        resStatusBadge.className = `stock-badge ${isClosed ? 'badge-cancelled' : 'badge-in-stock'}`;
+        resGrandTotal.textContent = window.API.formatINR(order.grand_total);
+
+        const steps = order.statusSteps || [];
+        const stepPaidEl = document.getElementById('stepPaid');
+        const stepPackedEl = document.getElementById('stepPacked');
+        const stepOutEl = document.getElementById('stepOut');
+        const stepDeliveredEl = document.getElementById('stepDelivered');
+
+        stepPaidEl.className = `tracking-step ${isClosed ? '' : 'done'}`;
+        timePaid.textContent = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        stepPackedEl.className = `tracking-step ${steps.find(s => s.label === 'Packed')?.done ? 'done' : ''}`;
+        stepOutEl.className = `tracking-step ${steps.find(s => s.label === 'Out for delivery')?.done ? 'done' : ''}`;
+        stepDeliveredEl.className = `tracking-step ${steps.find(s => s.label === 'Delivered')?.done ? 'done' : ''}`;
+
+        resItemsList.innerHTML = '';
+        (order.items || []).forEach(item => {
+          const row = document.createElement('div');
+          row.style.display = 'flex';
+          row.style.justifyContent = 'space-between';
+          row.innerHTML = `
+            <span>${item.name} (${item.pack_size || ''}) × ${item.quantity}</span>
+            <strong>${window.API.formatINR(item.total)}</strong>
+          `;
+          resItemsList.appendChild(row);
+        });
+
+        trackResultCard.style.display = 'block';
+      }
+
+      async function performLookup(query) {
+        trackErrorBanner.style.display = 'none';
+        trackErrorBanner.textContent = '';
+        trackMatchesList.style.display = 'none';
+        trackMatchesList.innerHTML = '';
+
         try {
-          const res = await window.API.trackOrder(orderNo, phone);
-          const order = res.order;
+          const res = await window.API.lookupOrders(query);
+          const orders = res.orders || (res.order ? [res.order] : []);
+          if (!orders.length) throw new Error('No matching order found.');
 
-          resOrderNo.textContent = `Order #${order.orderNo}`;
-          resStatusBadge.textContent = order.status || 'Paid';
-          resGrandTotal.textContent = window.API.formatINR(order.grand_total);
+          renderOrderResult(orders[0]);
 
-          // Update timeline steps (Blueprint 3.7: Paid, Packed, Out for delivery, Delivered)
-          const steps = order.statusSteps || [];
-          const stepPaidEl = document.getElementById('stepPaid');
-          const stepPackedEl = document.getElementById('stepPacked');
-          const stepOutEl = document.getElementById('stepOut');
-          const stepDeliveredEl = document.getElementById('stepDelivered');
-
-          stepPaidEl.className = 'tracking-step done';
-          timePaid.textContent = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-          const isPacked = steps.find(s => s.label === 'Packed')?.done;
-          const isOut = steps.find(s => s.label === 'Out for delivery')?.done;
-          const isDelivered = steps.find(s => s.label === 'Delivered')?.done;
-
-          stepPackedEl.className = `tracking-step ${isPacked ? 'done' : ''}`;
-          stepOutEl.className = `tracking-step ${isOut ? 'done' : ''}`;
-          stepDeliveredEl.className = `tracking-step ${isDelivered ? 'done' : ''}`;
-
-          resItemsList.innerHTML = '';
-          (order.items || []).forEach(item => {
-            const row = document.createElement('div');
-            row.style.display = 'flex';
-            row.style.justifyContent = 'space-between';
-            row.innerHTML = `
-              <span>${item.name} (${item.pack_size || ''}) × ${item.quantity}</span>
-              <strong>${window.API.formatINR(item.total)}</strong>
-            `;
-            resItemsList.appendChild(row);
-          });
-
-          trackResultCard.style.display = 'block';
+          if (orders.length > 1) {
+            trackMatchesList.style.display = 'block';
+            trackMatchesList.innerHTML = `<div style="font-size:0.82rem; font-weight:700; color:var(--color-text-muted); margin-bottom:8px;">Found ${orders.length} orders for this number:</div>` +
+              orders.map((o, idx) => `
+                <button type="button" class="btn-wholesale-link" style="width:100%; justify-content:space-between; margin-bottom:6px; padding:8px 12px;" data-order-idx="${idx}">
+                  <span><strong>${o.orderNo}</strong> • ${new Date(o.createdAt).toLocaleDateString('en-IN')}</span>
+                  <span>${o.status} • ${window.API.formatINR(o.grand_total)}</span>
+                </button>
+              `).join('');
+            trackMatchesList.querySelectorAll('[data-order-idx]').forEach(btn => {
+              btn.addEventListener('click', () => {
+                renderOrderResult(orders[Number(btn.dataset.orderIdx)]);
+              });
+            });
+          }
         } catch (err) {
-          alert(err.message || 'Could not find order. Please verify order number and phone.');
+          trackResultCard.style.display = 'none';
+          trackErrorBanner.textContent = err.message || 'No matching order found. Please verify the order number or mobile number.';
+          trackErrorBanner.style.display = 'block';
         }
       }
 
       btnTrackAnother.addEventListener('click', () => {
         trackResultCard.style.display = 'none';
-        trackOrderNo.value = '';
-        trackPhone.value = '';
+        trackMatchesList.style.display = 'none';
+        trackErrorBanner.style.display = 'none';
+        trackQuery.value = '';
       });
     });
   </script>

@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Checkout | Backrey Bases</title>
-  <meta name="description" content="Secure Checkout for Backrey Bases fresh pizza bases and burger buns.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <meta name="description" content="Secure Checkout for Backrey Bases fresh pav, kulchas, and loaves.">
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,7 +53,7 @@
           <span class="step-num-badge">1</span>
           <div>
             <h2 class="font-heading" style="font-size: 1.25rem;">Delivery Address</h2>
-            <p style="font-size: 0.82rem; color: var(--color-text-muted);">Where should we deliver your fresh batch?</p>
+            <p style="font-size: 0.82rem; color: var(--color-text-muted);">Delivery only • Open 8:00 AM – 9:00 PM (Daily)</p>
           </div>
         </div>
 
@@ -82,28 +83,60 @@
             <span class="inline-error-msg" id="errAddress">Please enter your full delivery address.</span>
           </div>
 
+          <div class="form-group">
+            <label class="form-label" for="custDeliveryArea">Delivery Area <span class="req">*</span></label>
+            <select id="custDeliveryArea" class="form-input" required>
+              <option value="">Loading delivery areas...</option>
+            </select>
+            <span class="inline-error-msg" id="errDeliveryArea">Please select a delivery area from the list.</span>
+            <small id="deliveryZoneHint" style="font-size:0.76rem; color:var(--color-text-muted); margin-top:4px;">
+              Retail orders deliver to <strong>Phagwara & Jalandhar</strong> only. For bulk orders across <strong>Punjab & Jammu</strong>, use the <a href="/wholesale" style="color:var(--color-primary); text-decoration:underline;">Wholesale Portal</a>.
+            </small>
+          </div>
+
           <div class="form-row-2col">
             <div class="form-group">
-              <label class="form-label" for="custPincode">Pincode <span class="req">*</span></label>
-              <input type="text" id="custPincode" class="form-input" placeholder="6-digit pincode" maxlength="6" required>
-              <span class="inline-error-msg" id="errPincode">Enter a valid 6-digit pincode.</span>
+              <label class="form-label" for="custPincode">Pincode <span style="font-size:0.72rem;color:var(--color-text-subtle);">(Auto-filled)</span></label>
+              <input type="text" id="custPincode" class="form-input" placeholder="Select area above" maxlength="6" readonly style="background:var(--color-surface-alt);">
+              <span class="inline-error-msg" id="errPincode">Please select a delivery area to auto-fill pincode.</span>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="custLandmark">Landmark <span style="font-size:0.75rem;color:var(--color-text-subtle);">(Optional)</span></label>
-              <input type="text" id="custLandmark" class="form-input" placeholder="Nearby cafe, hospital, etc.">
+              <label class="form-label" for="custCity">City / State <span style="font-size:0.72rem;color:var(--color-text-subtle);">(Auto-filled)</span></label>
+              <input type="text" id="custCity" class="form-input" placeholder="Select area above" readonly style="background:var(--color-surface-alt);">
             </div>
           </div>
 
           <div class="form-row-2col">
             <div class="form-group">
-              <label class="form-label" for="custCity">City / State</label>
-              <input type="text" id="custCity" class="form-input" value="Bengaluru, Karnataka" readonly style="background:var(--color-surface-alt);">
+              <label class="form-label" for="custLandmark">Landmark <span style="font-size:0.75rem;color:var(--color-text-subtle);">(Optional)</span></label>
+              <input type="text" id="custLandmark" class="form-input" placeholder="Near market / school">
             </div>
 
             <div class="form-group">
               <label class="form-label" for="custNotes">Delivery Notes <span style="font-size:0.75rem;color:var(--color-text-subtle);">(Optional)</span></label>
-              <input type="text" id="custNotes" class="form-input" placeholder="e.g. Ring bell, leave with security">
+              <input type="text" id="custNotes" class="form-input" placeholder="Gate / call instructions">
+            </div>
+          </div>
+
+          <!-- Delivery Date & Time Slot (WHOLESALE ONLY) -->
+          <div id="wholesaleSlotGroup" style="display:none; margin-top: 12px; padding: 14px; background: #FFF8F0; border: 1px solid #FDBA74; border-radius: 10px;">
+            <div style="font-weight:700; font-size:0.88rem; color:#9A3412; margin-bottom:10px;">
+              🗓️ Preferred Bulk Delivery Slot (Wholesale Only)
+            </div>
+            <div class="form-row-2col">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="custDeliveryDate">Delivery Date</label>
+                <input type="date" id="custDeliveryDate" class="form-input">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="custDeliverySlot">Time Slot</label>
+                <select id="custDeliverySlot" class="form-input">
+                  <option value="Morning (8:00 AM – 11:00 AM)">Morning (8:00 AM – 11:00 AM)</option>
+                  <option value="Midday (11:00 AM – 3:00 PM)">Midday (11:00 AM – 3:00 PM)</option>
+                  <option value="Evening (3:00 PM – 7:00 PM)">Evening (3:00 PM – 7:00 PM)</option>
+                </select>
+              </div>
             </div>
           </div>
 

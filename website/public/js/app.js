@@ -318,6 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
     modalBackdrop.classList.remove('open');
     document.body.style.overflow = '';
     activeModalProduct = null;
+    modalImg.removeAttribute('src');
   }
 
   modalStepperMinus.addEventListener('click', () => {
@@ -387,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="state-box" style="margin: auto 0;">
           <div class="state-icon">🛒</div>
           <div class="state-title">Your cart is empty</div>
-          <div class="state-desc">Explore our fresh artisanal pizza and burger bases to start your order.</div>
+          <div class="state-desc">Explore our fresh Bombay pav, soft kulchas, and loaves to start your order.</div>
           <button class="btn-primary" id="btnBrowseProducts" style="margin: 0 auto;">Browse Products</button>
         </div>
       `;
@@ -412,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
       id: i.id,
       name: i.product?.name || i.id,
       pack_size: i.product?.pack_size || '',
-      image: i.product?.image || '/images/sourdough-pizza-base.jpg',
+      image: i.product?.image || '/images/normal-white-loaf.jpg',
       unit_price: i.product?.retail_price || 0,
       quantity: i.quantity,
       total: (i.product?.retail_price || 0) * i.quantity,
@@ -430,7 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       itemRow.innerHTML = `
-        <img class="cart-item-thumb" src="${item.image || '/images/sourdough-pizza-base.jpg'}" alt="${item.name}">
+        <img class="cart-item-thumb" src="${item.image || '/images/normal-white-loaf.jpg'}" alt="${item.name}">
         <div class="cart-item-info">
           <div class="cart-item-name">${item.name}</div>
           <div class="cart-item-meta">${item.pack_size || ''}</div>
@@ -517,8 +518,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.totalCount > 0) {
       mobileCartBar.classList.add('visible');
       mobileCartCount.textContent = `${state.totalCount} item${state.totalCount > 1 ? 's' : ''}`;
-      const approxTotal = state.items.reduce((sum, item) => sum + ((item.product?.retail_price || 0) * item.quantity), 0);
-      mobileCartTotal.textContent = window.API.formatINR(state.validated ? state.validated.grand_total : approxTotal);
+      const approxSubtotal = state.items.reduce((sum, item) => sum + ((item.product?.retail_price || 0) * item.quantity), 0);
+      mobileCartTotal.textContent = window.API.formatINR(state.validated ? state.validated.subtotal : approxSubtotal);
     } else {
       mobileCartBar.classList.remove('visible');
     }
@@ -539,11 +540,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Search handling
+  // Search handling (debounced properly so only one request fires after typing pauses)
+  const debouncedLoadProducts = debounce(() => loadProducts(), 300);
+
   searchInput.addEventListener('input', (e) => {
     searchQuery = e.target.value;
     clearSearchBtn.style.display = searchQuery ? 'flex' : 'none';
-    debounce(() => loadProducts(), 300)();
+    debouncedLoadProducts();
   });
 
   clearSearchBtn.addEventListener('click', () => {
@@ -559,7 +562,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const whatsappBtns = document.querySelectorAll('.btn-whatsapp');
   whatsappBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      const msg = encodeURIComponent("Hello Backrey Bases! I want to inquire about your pizza bases and burger buns.");
+      const msg = encodeURIComponent("Hello Backrey Bases! I want to inquire about your pav, kulchas, and loaves.");
       window.open(`https://wa.me/918219775396?text=${msg}`, '_blank');
     });
   });
@@ -617,6 +620,26 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   initCountUp();
+
+  // Check if server is in DB-offline safe mode and show clear customer notice
+  fetch('/api/health')
+    .then(r => r.json())
+    .then(health => {
+      if (health && health.db_offline_safe_mode) {
+        const heroContent = document.querySelector('.hero-content');
+        if (heroContent) {
+          const banner = document.createElement('div');
+          banner.className = 'cart-alert-box';
+          banner.style.background = '#FEF3C7';
+          banner.style.color = '#92400E';
+          banner.style.borderColor = 'rgba(217, 119, 6, 0.4)';
+          banner.style.marginBottom = '16px';
+          banner.innerHTML = '⚠️ <strong>Online ordering is temporarily paused</strong> while we reconnect our system. You can still browse products or order directly via <strong>WhatsApp (+91 8219775396)</strong>. Open 8:00 AM – 9:00 PM.';
+          heroContent.prepend(banner);
+        }
+      }
+    })
+    .catch(() => {});
 
   // Initial Load
   loadProducts();

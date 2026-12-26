@@ -21,8 +21,8 @@ const REAL_PRODUCTS = [
     is_live: true,
     min_wholesale_qty: 1,
     image: '/images/normal-white-loaf.jpg',
-    tagline: 'Soft golden white footlong loaf • ₹100 wholesale pack of 3',
-    description: 'Freshly baked classic white loaf with a tender crumb and golden crust. Retail ₹60/pc; Wholesale ₹100 per pack of 3.',
+    tagline: 'Soft golden white footlong loaf',
+    description: 'Freshly baked classic white loaf with a tender crumb and golden crust.',
     hsn_code: '',
     gst_rate: 0
   },
@@ -39,7 +39,7 @@ const REAL_PRODUCTS = [
     is_live: true,
     min_wholesale_qty: 1,
     image: '/images/normal-white-loaf.jpg',
-    tagline: 'Compact 6-inch white sub loaf • ₹100 wholesale pack of 3',
+    tagline: 'Compact 6-inch white sub loaf',
     description: '6-inch soft white sub loaf ideal for single sandwiches and snack portions.',
     hsn_code: '',
     gst_rate: 0
@@ -57,8 +57,8 @@ const REAL_PRODUCTS = [
     is_live: true,
     min_wholesale_qty: 1,
     image: '/images/garlic-loaf.jpg',
-    tagline: 'Aromatic roasted garlic & chilli glazed loaf • ₹150 pack of 3',
-    description: 'Savory glazed loaf topped with roasted garlic and herb seasoning. Retail ₹80/pc; Wholesale ₹150 per pack of 3.',
+    tagline: 'Aromatic roasted garlic & herb glazed loaf',
+    description: 'Savory glazed loaf topped with roasted garlic and herb seasoning.',
     hsn_code: '',
     gst_rate: 0
   },
@@ -75,8 +75,8 @@ const REAL_PRODUCTS = [
     is_live: true,
     min_wholesale_qty: 1,
     image: '/images/footlong-multigrain-sub.jpg',
-    tagline: 'Seeded multigrain footlong sub roll • ₹150 pack of 3',
-    description: 'Wholesome multigrain footlong sub crusted with toasted oats and seeds. Retail ₹80/pc; Wholesale ₹150 per pack of 3.',
+    tagline: 'Seeded multigrain footlong sub roll',
+    description: 'Wholesome multigrain footlong sub crusted with toasted oats and seeds.',
     hsn_code: '',
     gst_rate: 0
   },
@@ -111,8 +111,8 @@ const REAL_PRODUCTS = [
     is_live: true,
     min_wholesale_qty: 1,
     image: '/images/atta-pav.jpg',
-    tagline: 'Whole-wheat atta pav • MRP ₹80 / Wholesale ₹70',
-    description: 'Nutritious whole-wheat atta pav baked soft and airy. Retail MRP ₹80; Wholesale ₹70 per pack.',
+    tagline: 'Whole-wheat atta pav • 6 pcs pack',
+    description: 'Nutritious whole-wheat atta pav baked soft and airy, packed fresh in sets of 6 pieces.',
     hsn_code: '',
     gst_rate: 0
   },
@@ -200,6 +200,41 @@ function applyRealCatalog(store) {
   for (const p of store.products) {
     store.location_stock.push({ location_id: 'loc-shop', product_id: p.id, qty: p.stock });
     store.location_stock.push({ location_id: 'loc-factory', product_id: p.id, qty: 0 });
+  }
+
+  // Replace stale pizza/Indiranagar sample order BB-900123 with real catalog items in Punjab
+  const demoOrder = (store.orders || []).find(o => o.orderNo === 'BB-900123');
+  if (demoOrder) {
+    demoOrder.customer = {
+      ...demoOrder.customer,
+      address: 'Model Town Market, Phagwara',
+      city: 'Phagwara, Punjab',
+      state: 'Punjab'
+    };
+    demoOrder.items = [
+      {
+        id: 'p1',
+        code: 'LOAF-WHITE-FT',
+        name: 'Normal White Loaf',
+        pack_size: 'Pack of 3 (Wholesale)',
+        unit_price: 100,
+        quantity: 6,
+        total: 600,
+        image: '/images/normal-white-loaf.jpg'
+      },
+      {
+        id: 'p5',
+        code: 'PAV-BOMBAY-6',
+        name: 'Bombay Pav',
+        pack_size: 'Pack of 6 pcs',
+        unit_price: 60,
+        quantity: 10,
+        total: 600,
+        image: '/images/bombay-pav.jpg'
+      }
+    ];
+    demoOrder.subtotal = 1200;
+    demoOrder.grand_total = 1200;
   }
 }
 

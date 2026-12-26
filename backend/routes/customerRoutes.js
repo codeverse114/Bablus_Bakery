@@ -38,6 +38,7 @@ router.use((req, res, next) => {
   next();
 });
 
+router.get('/delivery-areas', customerController.getDeliveryAreas);
 router.get('/prices', customerController.getResolvedPrices);
 router.get('/me/statement', customerController.getOwnStatement);
 router.get('/products', customerController.getProducts);
@@ -46,6 +47,7 @@ router.post('/cart/validate', customerController.validateCart);
 router.post('/checkout/start', customerController.startCheckout);
 router.post('/checkout/cancel', customerController.cancelCheckout);
 router.post('/payments/webhook', customerController.paymentWebhook);
+router.get('/orders/lookup', customerController.lookupOrders);
 router.get('/orders/:orderNo', customerController.trackOrder);
 router.post('/orders/:orderNo/reorder', customerController.reorderOrder);
 router.get('/invoices/:id', customerController.downloadInvoice);

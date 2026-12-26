@@ -32,6 +32,40 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentWholesaleUser = null;
   let activeLastOrder = null;
   let pendingMobile = '';
+  let resendTimer = null;
+  const btnResendOtp = document.getElementById('btnResendOtp');
+
+  // Populate Statement Month dropdown dynamically (last 12 months + All Months)
+  const selectStatementMonthInit = document.getElementById('selectStatementMonth');
+  if (selectStatementMonthInit) {
+    const now = new Date();
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      months.push({ val, label });
+    }
+    selectStatementMonthInit.innerHTML = months.map(m => `<option value="${m.val}">${m.label}</option>`).join('') + '<option value="All">All Months</option>';
+  }
+
+  function startResendCooldown(seconds = 30) {
+    if (!btnResendOtp) return;
+    clearInterval(resendTimer);
+    let remaining = seconds;
+    btnResendOtp.disabled = true;
+    btnResendOtp.textContent = `Resend OTP in ${remaining}s`;
+    resendTimer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(resendTimer);
+        btnResendOtp.disabled = false;
+        btnResendOtp.textContent = 'Resend OTP';
+      } else {
+        btnResendOtp.textContent = `Resend OTP in ${remaining}s`;
+      }
+    }, 1000);
+  }
 
   function showToast(msg, type = 'info') {
     const container = document.getElementById('toastContainer');
@@ -69,10 +103,35 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.resetOtpStep = function() {
+    clearInterval(resendTimer);
     if (otpRequestForm) otpRequestForm.style.display = 'block';
     if (otpVerifyForm) otpVerifyForm.style.display = 'none';
     if (loginAlertBox) loginAlertBox.style.display = 'none';
   };
+
+  if (btnResendOtp) {
+    btnResendOtp.addEventListener('click', async () => {
+      if (!pendingMobile) return;
+      loginAlertBox.style.display = 'none';
+      try {
+        const res = await fetch('/api/auth/otp/request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mobile: pendingMobile })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showAlert(data.error || 'Unable to resend OTP right now.');
+          return;
+        }
+        if (data.otp) loginOtpCode.value = data.otp;
+        showToast('OTP re-sent to ' + pendingMobile);
+        startResendCooldown(30);
+      } catch (err) {
+        showAlert('Network error resending OTP. Please try again.');
+      }
+    });
+  }
 
   // Check existing session
   const token = localStorage.getItem('backrey_wholesale_token');
@@ -117,6 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data.otp) {
           loginOtpCode.value = data.otp; // Auto-populate for test convenience
         }
+        startResendCooldown(30);
         showToast('Login OTP dispatched to ' + mobile);
 
       } catch (err) {
@@ -243,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td>${dateStr}</td>
         <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${itemsSummary}">${itemsSummary}</td>
         <td><strong>${window.API.formatINR(order.grand_total)}</strong></td>
-        <td><span class="stock-badge badge-in-stock">${order.status || 'Paid'}</span></td>
+        <td><span class="stock-badge ${['Cancelled', 'Refunded'].includes(order.status) ? 'badge-cancelled' : 'badge-in-stock'}">${order.status || 'Paid'}</span></td>
         <td style="white-space:nowrap;">
           <button class="btn-wholesale-link btn-table-reorder" data-orderno="${order.orderNo}" style="padding:4px 10px;min-height:30px;font-size:0.75rem;">
             Re-order

@@ -65,6 +65,18 @@ app.get('/checkout', (req, res) => {
   res.sendFile(path.join(websiteDir, 'checkout.html'));
 });
 
+app.get('/privacy', (req, res) => {
+  res.sendFile(path.join(websiteDir, 'privacy.html'));
+});
+
+app.get('/terms', (req, res) => {
+  res.sendFile(path.join(websiteDir, 'terms.html'));
+});
+
+app.get('/no-refund', (req, res) => {
+  res.sendFile(path.join(websiteDir, 'no-refund.html'));
+});
+
 if (require.main === module) {
   const { applyRealCatalog, replaceDatabaseCatalog } = require('./db/seedRealCatalog');
   store.initDatabase()
