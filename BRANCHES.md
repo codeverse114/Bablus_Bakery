@@ -10,7 +10,7 @@ A simple guide explaining what each branch in this repository is for and how to 
 |---|---|---|
 | **`main`** | **Live Production Branch.** Only stable, tested code goes here. | **Yes** — Render auto-deploys from `main`. |
 | **`dev`** | **Sub-main / Development Branch.** Our safe workspace to build, test, and push work-in-progress features before they go live. | **No** — pushing here backs up code to GitHub without touching the live site. |
-| **`backup/2026-12-27`** | **Frozen Backup Snapshot.** An exact copy of `main` (`fba5a6a`) saved on 2026-12-27 so we can always recover to this known-working version. | **No** — leave untouched as a safety net. |
+| **`backup/2026-12-27`** | **Frozen Backup Snapshot.** An exact copy of `main` (`bdb675b`) saved on 2026-12-27 so we can always recover to this known-working version. | **No** — leave untouched as a safety net. |
 | **`feature/<name>`** *(future)* | **Optional Feature Branch.** Create off `dev` when trying one big or risky feature (e.g. `feature/driver-map`). Merge into `dev` when ready. | **No** |
 
 ---
