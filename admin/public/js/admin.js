@@ -365,8 +365,20 @@ async function loadDashboard() {
 // ==========================================
 // 2. ORDERS MANAGEMENT
 // ==========================================
+function tableSkeleton(colspan, rows = 4) {
+  return Array.from({ length: rows }, () => `
+    <tr>
+      ${Array.from({ length: colspan }, (_, i) => `<td><span class="skeleton-bar" style="width:${i === 0 ? '70%' : i === colspan - 1 ? '55%' : '85%'};"></span></td>`).join('')}
+    </tr>
+  `).join('');
+}
+
 async function loadOrders() {
   try {
+    const tbodyInit = document.getElementById('ordersTbody');
+    if (tbodyInit && !tbodyInit.dataset.loaded) {
+      tbodyInit.innerHTML = tableSkeleton(7, 4);
+    }
     const status = document.getElementById('orderStatusFilter').value;
     const channel = document.getElementById('orderChannelFilter').value;
     const section = document.getElementById('orderSectionFilter')?.value || 'All';
@@ -383,6 +395,7 @@ async function loadOrders() {
     const data = await res.json();
 
     const tbody = document.getElementById('ordersTbody');
+    tbody.dataset.loaded = '1';
     if (!data.orders || data.orders.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 24px;">No matching orders found.</td></tr>';
       return;
@@ -469,7 +482,14 @@ async function openOrderDetailModal(orderNo) {
 
   titleEl.textContent = `Order ${orderNo}`;
   metaEl.textContent = 'Loading...';
-  bodyEl.innerHTML = '<div style="padding:20px; text-align:center;">Fetching order details...</div>';
+  bodyEl.innerHTML = `
+    <div style="display:grid; gap:12px; padding:6px 0;">
+      <span class="skeleton-bar tall" style="width:45%;"></span>
+      <span class="skeleton-bar" style="width:80%;"></span>
+      <span class="skeleton-bar" style="width:65%;"></span>
+      <span class="skeleton-bar" style="width:90%;"></span>
+    </div>
+  `;
   modal.style.display = 'flex';
 
   try {
@@ -691,7 +711,7 @@ function renderPosCatalog() {
   grid.innerHTML = filtered.map(p => `
     <div class="pos-product-card" onclick="addToPosCart('${p.id}')">
       <div>
-        <img src="${p.image}" class="pos-product-img" onerror="this.src='/images/normal-white-loaf.jpg'" alt="${p.name}">
+        <img src="${p.image}" class="pos-product-img" loading="lazy" decoding="async" onerror="this.src='/images/normal-white-loaf.webp'" alt="${p.name}">
         <div class="pos-product-name">${p.name}</div>
         <div class="pos-product-stock">Stock: ${p.stock} units</div>
       </div>
@@ -1000,7 +1020,7 @@ async function loadProducts() {
       return `
       <tr>
         <td>
-          <img src="${p.image}" onerror="this.src='/images/normal-white-loaf.jpg'" style="width:48px; height:48px; object-fit:cover; border-radius:4px;" alt="${p.name}">
+          <img src="${p.image}" loading="lazy" decoding="async" width="48" height="48" onerror="this.src='/images/normal-white-loaf.webp'" style="width:48px; height:48px; object-fit:cover; border-radius:4px;" alt="${p.name}">
         </td>
         <td><code>${p.code || p.id}</code></td>
         <td><strong>${p.name}</strong></td>
@@ -1865,7 +1885,7 @@ function switchSectionInnerTab(innerTab) {
 
 async function loadSectionStandardPrices() {
   const tbody = document.getElementById('sectionStandardPricesTbody');
-  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px;">Loading standard price list...</td></tr>';
+  tbody.innerHTML = tableSkeleton(6, 5);
 
   try {
     await ensureProductsLoaded();
@@ -1963,7 +1983,7 @@ async function saveInlinePrice(listId, productId, unit, packSize) {
 
 async function loadSectionSpecialCustomers() {
   const tbody = document.getElementById('sectionSpecialCustomersTbody');
-  tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px;">Loading special accounts...</td></tr>';
+  tbody.innerHTML = tableSkeleton(5, 4);
 
   try {
     const res = await fetch(`${API_BASE}/sections/${currentActiveSection}/customers`, { headers: getAuthHeaders() });
@@ -2012,7 +2032,7 @@ async function loadSectionSpecialCustomers() {
 
 async function loadSectionCustomers() {
   const tbody = document.getElementById('sectionCustomersTbody');
-  tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 20px;">Loading registered customers...</td></tr>';
+  tbody.innerHTML = tableSkeleton(8, 4);
 
   try {
     const res = await fetch(`${API_BASE}/sections/${currentActiveSection}/customers`, { headers: getAuthHeaders() });
@@ -2067,7 +2087,7 @@ async function loadSectionCustomers() {
 
 async function loadSectionBilling() {
   const tbody = document.getElementById('sectionBillingTbody');
-  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px;">Loading section invoices...</td></tr>';
+  tbody.innerHTML = tableSkeleton(6, 4);
 
   try {
     const res = await fetch(`${API_BASE}/orders`, { headers: getAuthHeaders() });

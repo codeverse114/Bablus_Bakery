@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     card.innerHTML = `
       <div class="product-image-wrap" data-id="${product.id}">
-        <img class="product-image" src="${product.image}" alt="${product.name}" loading="lazy">
+        <img class="product-image" src="${product.image}" alt="${product.name}" loading="lazy" decoding="async">
         <span class="pack-badge">${product.pack_size}</span>
         <span class="stock-badge ${badgeClass}" id="stock-badge-${product.id}">
           <i>${badgeIcon}</i> ${product.stock_status}
@@ -413,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
       id: i.id,
       name: i.product?.name || i.id,
       pack_size: i.product?.pack_size || '',
-      image: i.product?.image || '/images/normal-white-loaf.jpg',
+      image: i.product?.image || '/images/normal-white-loaf.webp',
       unit_price: i.product?.retail_price || 0,
       quantity: i.quantity,
       total: (i.product?.retail_price || 0) * i.quantity,
@@ -431,7 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       itemRow.innerHTML = `
-        <img class="cart-item-thumb" src="${item.image || '/images/normal-white-loaf.jpg'}" alt="${item.name}">
+        <img class="cart-item-thumb" src="${item.image || '/images/normal-white-loaf.webp'}" alt="${item.name}" width="64" height="64" loading="lazy" decoding="async">
         <div class="cart-item-info">
           <div class="cart-item-name">${item.name}</div>
           <div class="cart-item-meta">${item.pack_size || ''}</div>

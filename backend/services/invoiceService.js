@@ -317,7 +317,7 @@ async function generateInvoicesZipStream(orders, res) {
 /**
  * Generate Printable QR Code Standee / Poster PDF (Blueprint 3.14)
  */
-function generateQrPosterPDF(res, storeSettings = {}) {
+function generateQrPosterPDF(res, storeSettings = {}, baseUrl = '') {
   const doc = new PDFDocument({ margin: 40, size: 'A4' });
   doc.pipe(res);
 
@@ -347,8 +347,10 @@ function generateQrPosterPDF(res, storeSettings = {}) {
   doc.rect(qrX + 25, qrY + 170, 45, 45).fill();
   doc.rect(qrX + 90, qrY + 90, 60, 60).fill();
 
-  doc.font('Helvetica-Bold').fontSize(14).fillColor('#C05621').text('backreybases.in/qr', 50, 520, { align: 'center' });
-  doc.font('Helvetica').fontSize(10).fillColor('#74645A').text('Direct URL: http://localhost:3000/qr', 50, 540, { align: 'center' });
+  const cleanBase = String(baseUrl || process.env.PUBLIC_BASE_URL || 'https://backreybases.in').replace(/\/+$/, '');
+  const displayHost = cleanBase.replace(/^https?:\/\//i, '');
+  doc.font('Helvetica-Bold').fontSize(14).fillColor('#C05621').text(`${displayHost}/qr`, 50, 520, { align: 'center' });
+  doc.font('Helvetica').fontSize(10).fillColor('#74645A').text(`Direct URL: ${cleanBase}/qr`, 50, 540, { align: 'center' });
 
   // Instructions
   doc.rect(80, 580, 435, 120).fill('#FFFFFF');

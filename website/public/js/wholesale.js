@@ -6,6 +6,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Tabs & Views (Blueprint Addendum Section 5)
   const authView = document.getElementById('authView');
+  const wholesaleSkeleton = document.getElementById('wholesaleSkeleton');
   const dashboardView = document.getElementById('dashboardView');
   const btnHeaderLogout = document.getElementById('btnHeaderLogout');
 
@@ -218,6 +219,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // LOAD DASHBOARD (Blueprint 3.9 & Addendum Sections)
   async function loadDashboard(authToken) {
+    authView.style.display = 'none';
+    dashboardView.style.display = 'none';
+    if (wholesaleSkeleton) wholesaleSkeleton.style.display = 'block';
     try {
       const res = await fetch('/api/wholesale/dashboard', {
         headers: {
@@ -227,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       if (!res.ok) {
+        if (wholesaleSkeleton) wholesaleSkeleton.style.display = 'none';
         logout();
         return;
       }
@@ -236,6 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
       activeLastOrder = data.last_order;
 
       // Update UI
+      if (wholesaleSkeleton) wholesaleSkeleton.style.display = 'none';
       authView.style.display = 'none';
       dashboardView.style.display = 'block';
       btnHeaderLogout.style.display = 'inline-flex';
@@ -273,6 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderOrderHistory(data.recent_orders || []);
 
     } catch (err) {
+      if (wholesaleSkeleton) wholesaleSkeleton.style.display = 'none';
       console.error(err);
       showToast('Failed to load wholesale dashboard.', 'error');
     }

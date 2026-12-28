@@ -12,6 +12,27 @@ Tracks what was added/changed in each work session and when code was last pushed
 
 ---
 
+## Run: 2026-12-28 — Phase 2 Speed & UX Polish (`dev` branch)
+- **Committed / Pushed:** Yes (pushed to `dev` and merged to `main` on `2026-12-28`)
+- **Tests:** `npm test` (in-memory mode) — **48 / 48 passed**
+
+### Why We Made These Changes
+- Make the site noticeably faster on mobile data without changing how anything works or adding heavy packages, and replace plain `"Loading..."` text with smooth shimmer skeleton loaders so every page feels responsive and well-made.
+
+### Changes Made
+- **Optimized WebP Images (82.2% smaller):** Converted all 10 JPGs in `website/public/images/` to resized (max 960px) WebP (`3.67 MB → 651 KB`). Kept original `.jpg` files as safe fallback so old links/DB rows never break.
+- **Gzip Compression & Smart Caching:** Added lightweight `compression` middleware and `Cache-Control` headers (`7 days` for images, `1 hour` for CSS/JS, `no-cache` for HTML so updates appear immediately).
+- **Dynamic Live URLs:** Replaced hardcoded `http://localhost:3000` links in WhatsApp invoice resend and QR poster PDF with `PUBLIC_BASE_URL` / request host.
+- **Skeleton Loaders (0 extra JS deps):** Added pure-CSS shimmer skeleton loaders across Admin tables & Order Detail modal, `/wholesale` dashboard loading, and `/track` order lookup.
+- **Lazy-Loading & CLS Protection:** Added `loading="lazy" decoding="async"` and explicit `width`/`height` attributes to category tiles, cart thumbs, admin product thumbs, and POS cards.
+- **Reminder:** Run `node backend/db/seedRealCatalog.js` once against live Supabase when ready so stored product image URLs switch to `.webp` too.
+
+### Files Changed
+- Modified: `package.json`, `package-lock.json`, `backend/server.js`, `backend/controllers/adminController.js`, `backend/services/invoiceService.js`, `backend/db/seedRealCatalog.js`, `website/public/index.html`, `website/public/js/app.js`, `website/public/track.html`, `website/public/wholesale.html`, `website/public/js/wholesale.js`, `admin/public/styles/admin.css`, `admin/public/js/admin.js`
+- Added: `website/public/images/*.webp` (10 files)
+
+---
+
 ## Run: 2026-12-26 — Launch Readiness, Legal Pages, Bug Fixes & Copy Cleanup
 
 ### Status

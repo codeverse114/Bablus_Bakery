@@ -696,6 +696,33 @@ body {
   background: #FAF6F0;
 }
 
+/* =========================================
+   SKELETON LOADERS (Zero-JS shimmer placeholders)
+   ========================================= */
+.skeleton-bar {
+  display: block;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #F3ECE4 25%, #E8DDD2 50%, #F3ECE4 75%);
+  background-size: 200% 100%;
+  animation: adminShimmer 1.3s ease-in-out infinite;
+}
+
+.skeleton-bar.tall {
+  height: 22px;
+}
+
+@keyframes adminShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-bar {
+    animation: none;
+  }
+}
+
 .badge-channel {
   background: #EDF2F7;
   color: #4A5568;

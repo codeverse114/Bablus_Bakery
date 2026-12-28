@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const compression = require('compression');
 const path = require('path');
 const store = require('./models/store');
 const routes = require('./routes');
@@ -11,6 +12,7 @@ const PORT = process.env.PORT || 3000;
 app.set('trust proxy', 1);
 
 app.use(cors());
+app.use(compression());
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
@@ -38,9 +40,22 @@ app.use('/admin', (req, res, next) => {
   next();
 });
 
+const staticCacheOptions = {
+  etag: true,
+  setHeaders(res, filePath) {
+    if (/\.(webp|jpg|jpeg|png|svg|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    } else if (/\.(css|js)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+    } else if (/\.html$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+};
+
 // Serve Admin UI at /admin
 const adminDir = path.join(__dirname, '..', 'admin', 'public');
-app.use('/admin', express.static(adminDir));
+app.use('/admin', express.static(adminDir, staticCacheOptions));
 app.get('/admin/*', (req, res) => {
   res.sendFile(path.join(adminDir, 'index.html'));
 });
@@ -49,8 +64,8 @@ app.get('/admin/*', (req, res) => {
 const websiteDir = path.join(__dirname, '..', 'website', 'public');
 const fallbackPublicDir = path.join(__dirname, '..', 'public');
 
-app.use(express.static(websiteDir));
-app.use(express.static(fallbackPublicDir));
+app.use(express.static(websiteDir, staticCacheOptions));
+app.use(express.static(fallbackPublicDir, staticCacheOptions));
 
 // Fallback routing for HTML5 pushState if needed
 app.get('/wholesale', (req, res) => {

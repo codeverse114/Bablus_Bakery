@@ -67,6 +67,15 @@
         <div id="trackMatchesList" style="display:none; margin-top: 16px; border-top: 1px dashed var(--color-border); padding-top: 14px;"></div>
       </div>
 
+      <!-- Skeleton Loading Card -->
+      <div class="checkout-card" id="trackSkeletonCard" style="display: none; margin-top: 24px;">
+        <div class="skeleton-line short skeleton-shimmer" style="margin-bottom:10px;"></div>
+        <div class="skeleton-line medium skeleton-shimmer" style="margin-bottom:20px;"></div>
+        <div class="skeleton-line full skeleton-shimmer" style="height:36px; margin-bottom:12px;"></div>
+        <div class="skeleton-line full skeleton-shimmer" style="height:36px; margin-bottom:12px;"></div>
+        <div class="skeleton-line full skeleton-shimmer" style="height:36px;"></div>
+      </div>
+
       <!-- Result Card (Timeline & Details) -->
       <div class="checkout-card" id="trackResultCard" style="display: none; margin-top: 24px;">
         <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--color-border); padding-bottom: 12px; margin-bottom: 18px;">
@@ -151,6 +160,7 @@
       const errTrackQuery = document.getElementById('errTrackQuery');
       const trackErrorBanner = document.getElementById('trackErrorBanner');
       const trackMatchesList = document.getElementById('trackMatchesList');
+      const trackSkeletonCard = document.getElementById('trackSkeletonCard');
       const trackResultCard = document.getElementById('trackResultCard');
       const resOrderNo = document.getElementById('resOrderNo');
       const resStatusBadge = document.getElementById('resStatusBadge');
@@ -221,9 +231,12 @@
         trackErrorBanner.textContent = '';
         trackMatchesList.style.display = 'none';
         trackMatchesList.innerHTML = '';
+        trackResultCard.style.display = 'none';
+        if (trackSkeletonCard) trackSkeletonCard.style.display = 'block';
 
         try {
           const res = await window.API.lookupOrders(query);
+          if (trackSkeletonCard) trackSkeletonCard.style.display = 'none';
           const orders = res.orders || (res.order ? [res.order] : []);
           if (!orders.length) throw new Error('No matching order found.');
 
@@ -245,6 +258,7 @@
             });
           }
         } catch (err) {
+          if (trackSkeletonCard) trackSkeletonCard.style.display = 'none';
           trackResultCard.style.display = 'none';
           trackErrorBanner.textContent = err.message || 'No matching order found. Please verify the order number or mobile number.';
           trackErrorBanner.style.display = 'block';

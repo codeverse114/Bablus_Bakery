@@ -535,7 +535,8 @@ exports.resendInvoice = (req, res) => {
   if (!order) return res.status(404).json({ success: false, error: 'Invoice not found' });
 
   const phone = order.customer?.mobile || '8219775396';
-  const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(`Hi ${order.customer?.name || 'Customer'}, here is your tax invoice for Order #${order.orderNo}: http://localhost:3000/api/invoices/${order.orderNo}`)}`;
+  const baseUrl = String(process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  const whatsappUrl = `https://wa.me/91${phone}?text=${encodeURIComponent(`Hi ${order.customer?.name || 'Customer'}, here is your invoice for Order #${order.orderNo}: ${baseUrl}/api/invoices/${order.orderNo}`)}`;
 
   res.json({
     success: true,
@@ -547,9 +548,10 @@ exports.resendInvoice = (req, res) => {
 
 // QR Code Standee / Poster (Blueprint 3.14)
 exports.getQrPoster = (req, res) => {
+  const baseUrl = String(process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'inline; filename="BackreyBases-Counter-QR-Poster.pdf"');
-  invoiceService.generateQrPosterPDF(res, store.settings);
+  invoiceService.generateQrPosterPDF(res, store.settings, baseUrl);
 };
 
 // Notification Controls & Failure Log (Blueprint 3.13 & Tests O3-O6)
