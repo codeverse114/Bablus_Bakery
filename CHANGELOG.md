@@ -27,6 +27,11 @@ Tracks what was added/changed in each work session and when code was last pushed
 - **Lazy-Loading & CLS Protection:** Added `loading="lazy" decoding="async"` and explicit `width`/`height` attributes to category tiles, cart thumbs, admin product thumbs, and POS cards.
 - **Reminder:** Run `node backend/db/seedRealCatalog.js` once against live Supabase when ready so stored product image URLs switch to `.webp` too.
 
+### Update (2026-12-28) — Full Skeleton Loader Coverage in Admin
+- **Why:** Earlier pass missed the static `"Loading..."` HTML placeholders inside Admin tables/modals (Products, Stock & Inventory, Audit Log, Transfers, Price Log, Dashboard, Invoices, Notifications, Staff, Order Detail, QR Poster), so those briefly flashed plain text instead of shimmer skeletons like `/wholesale` did.
+- Replaced all **17** static `"Loading..."` placeholders in `admin/public/index.html` and added `tableSkeleton()` loading triggers to all **12** remaining `load*` functions + QR Poster modal in `admin/public/js/admin.js`.
+- Verified **zero** plain `"Loading..."` table/modal placeholders remain anywhere in Admin.
+
 ### Files Changed
 - Modified: `package.json`, `package-lock.json`, `backend/server.js`, `backend/controllers/adminController.js`, `backend/services/invoiceService.js`, `backend/db/seedRealCatalog.js`, `website/public/index.html`, `website/public/js/app.js`, `website/public/track.html`, `website/public/wholesale.html`, `website/public/js/wholesale.js`, `admin/public/styles/admin.css`, `admin/public/js/admin.js`
 - Added: `website/public/images/*.webp` (10 files)

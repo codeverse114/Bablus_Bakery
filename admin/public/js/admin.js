@@ -305,11 +305,16 @@ function syncSeparateStockUI(useSeparate) {
 }
 
 async function loadDashboard() {
+  const recentTbodyInit = document.getElementById('recentOrdersTbody');
+  if (recentTbodyInit && !recentTbodyInit.dataset.loaded) {
+    recentTbodyInit.innerHTML = tableSkeleton(7, 4);
+  }
   try {
     const res = await fetch(`${API_BASE}/dashboard`, { headers: getAuthHeaders() });
     if (res.status === 401) return logoutAdmin();
     const data = await res.json();
     if (!data.success) return;
+    if (recentTbodyInit) recentTbodyInit.dataset.loaded = '1';
 
     syncSeparateStockUI(Boolean(data.use_separate_shop_stock));
 
@@ -862,9 +867,14 @@ async function recordPosSale() {
 // 4. INVENTORY & AUDIT TRAIL
 // ==========================================
 async function loadInventory() {
+  const invTbodyInit = document.getElementById('inventoryTbody');
+  if (invTbodyInit && !invTbodyInit.dataset.loaded) {
+    invTbodyInit.innerHTML = tableSkeleton(6, 5);
+  }
   try {
     const res = await fetch(`${API_BASE}/inventory`, { headers: getAuthHeaders() });
     const data = await res.json();
+    if (invTbodyInit) invTbodyInit.dataset.loaded = '1';
     currentInventory = data.inventory || [];
     const separateStock = Boolean(data.use_separate_shop_stock);
     syncSeparateStockUI(separateStock);
@@ -900,9 +910,14 @@ async function loadInventory() {
 }
 
 async function loadInventoryLog() {
+  const logTbodyInit = document.getElementById('inventoryLogTbody');
+  if (logTbodyInit && !logTbodyInit.dataset.loaded) {
+    logTbodyInit.innerHTML = tableSkeleton(7, 4);
+  }
   try {
     const res = await fetch(`${API_BASE}/inventory/log`, { headers: getAuthHeaders() });
     const data = await res.json();
+    if (logTbodyInit) logTbodyInit.dataset.loaded = '1';
 
     const tbody = document.getElementById('inventoryLogTbody');
     if (!data.logs || data.logs.length === 0) {
@@ -1006,9 +1021,14 @@ async function submitAdjustStock(e) {
 // 5. PRODUCTS CATALOG & TOGGLE
 // ==========================================
 async function loadProducts() {
+  const prodTbodyInit = document.getElementById('productsTbody');
+  if (prodTbodyInit && !prodTbodyInit.dataset.loaded) {
+    prodTbodyInit.innerHTML = tableSkeleton(10, 5);
+  }
   try {
     const res = await fetch(`${API_BASE}/products`, { headers: getAuthHeaders() });
     const data = await res.json();
+    if (prodTbodyInit) prodTbodyInit.dataset.loaded = '1';
     currentProducts = data.products || [];
 
     const tbody = document.getElementById('productsTbody');
@@ -1238,10 +1258,15 @@ async function saveProduct(e) {
 // 6. WHOLESALE CLIENTS (Owner Only)
 // ==========================================
 async function loadWholesaleClients() {
+  const whTbodyInit = document.getElementById('wholesaleTbody');
+  if (whTbodyInit && !whTbodyInit.dataset.loaded) {
+    whTbodyInit.innerHTML = tableSkeleton(8, 4);
+  }
   try {
     const res = await fetch(`${API_BASE}/wholesale/customers`, { headers: getAuthHeaders() });
     if (res.status === 403) return alert('Restricted to Owner only.');
     const data = await res.json();
+    if (whTbodyInit) whTbodyInit.dataset.loaded = '1';
 
     const tbody = document.getElementById('wholesaleTbody');
     if (!data.wholesalers || data.wholesalers.length === 0) {
@@ -1324,10 +1349,15 @@ async function submitPriceOverride(e) {
 // 6.5. INVOICES (Sequential & Tax)
 // ==========================================
 async function loadInvoices() {
+  const invsTbodyInit = document.getElementById('invoicesTbody');
+  if (invsTbodyInit && !invsTbodyInit.dataset.loaded) {
+    invsTbodyInit.innerHTML = tableSkeleton(7, 4);
+  }
   try {
     const res = await fetch(`${API_BASE}/invoices`, { headers: getAuthHeaders() });
     if (res.status === 401) return logoutAdmin();
     const data = await res.json();
+    if (invsTbodyInit) invsTbodyInit.dataset.loaded = '1';
 
     const tbody = document.getElementById('invoicesTbody');
     if (!data.invoices || data.invoices.length === 0) {
@@ -1392,6 +1422,10 @@ function toggleCustomReportDates() {
 }
 
 async function loadReports() {
+  const rpProdInit = document.getElementById('reportProductsTbody');
+  const rpCustInit = document.getElementById('reportCustomersTbody');
+  if (rpProdInit) rpProdInit.innerHTML = tableSkeleton(3, 3);
+  if (rpCustInit) rpCustInit.innerHTML = tableSkeleton(4, 3);
   try {
     const section = document.getElementById('reportSectionSelect')?.value || 'all';
     const period = document.getElementById('reportPeriodSelect')?.value || 'monthly';
@@ -1509,7 +1543,13 @@ async function openQrPoster() {
   const body = document.getElementById('qrPosterBody');
   const downloadBtn = document.getElementById('qrPosterDownloadBtn');
   const directQrUrl = `${window.location.origin}/qr`;
-  body.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--muted);">Loading QR poster preview...</div>';
+  body.innerHTML = `
+    <div style="display:grid; gap:12px; padding:24px; justify-items:center;">
+      <span class="skeleton-bar tall" style="width:55%;"></span>
+      <span class="skeleton-bar" style="width:148px; height:148px; border-radius:10px;"></span>
+      <span class="skeleton-bar" style="width:45%;"></span>
+    </div>
+  `;
   modal.style.display = 'flex';
 
   try {
@@ -1556,9 +1596,11 @@ function printQrPoster() {
 async function loadNotifications() {
   const tbody = document.getElementById('notifFailuresTbody');
   if (!tbody) return;
+  if (!tbody.dataset.loaded) tbody.innerHTML = tableSkeleton(4, 3);
   try {
     const res = await fetch(`${API_BASE}/notifications/failures`, { headers: getAuthHeaders() });
     const data = await res.json();
+    tbody.dataset.loaded = '1';
     const failures = data.failures || [];
     tbody.innerHTML = failures.length ? failures.map(f => `
       <tr>
@@ -1675,9 +1717,14 @@ async function saveSettings(e) {
 
 let cachedStaffList = [];
 async function loadStaff() {
+  const staffTbodyInit = document.getElementById('staffTbody');
+  if (staffTbodyInit && !staffTbodyInit.dataset.loaded) {
+    staffTbodyInit.innerHTML = tableSkeleton(6, 3);
+  }
   try {
     const res = await fetch(`${API_BASE}/staff`, { headers: getAuthHeaders() });
     const data = await res.json();
+    if (staffTbodyInit) staffTbodyInit.dataset.loaded = '1';
     cachedStaffList = data.staff || [];
 
     const tbody = document.getElementById('staffTbody');
@@ -2252,11 +2299,16 @@ let cachedLocationData = [];
 let cachedPriceLog = [];
 
 async function loadTransfers() {
+  const txTbodyInit = document.getElementById('transfersTbody');
+  if (txTbodyInit && !txTbodyInit.dataset.loaded) {
+    txTbodyInit.innerHTML = tableSkeleton(5, 3);
+  }
   try {
     const [locRes, txRes] = await Promise.all([
       fetch(`${API_BASE}/stock/locations`, { headers: getAuthHeaders() }),
       fetch(`${API_BASE}/stock/transfers`, { headers: getAuthHeaders() })
     ]);
+    if (txTbodyInit) txTbodyInit.dataset.loaded = '1';
     const locData = await locRes.json();
     const txData = await txRes.json();
 
@@ -2321,10 +2373,15 @@ async function submitStockTransfer(e) {
 }
 
 async function loadPriceLog() {
+  const plTbodyInit = document.getElementById('priceLogTbody');
+  if (plTbodyInit && !plTbodyInit.dataset.loaded) {
+    plTbodyInit.innerHTML = tableSkeleton(7, 4);
+  }
   try {
     await ensureProductsLoaded();
     const res = await fetch(`${API_BASE}/price-log`, { headers: getAuthHeaders() });
     const data = await res.json();
+    if (plTbodyInit) plTbodyInit.dataset.loaded = '1';
     cachedPriceLog = data.log || [];
     renderPriceLogRows(cachedPriceLog);
   } catch (err) {
