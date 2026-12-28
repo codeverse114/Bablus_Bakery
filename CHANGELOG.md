@@ -12,6 +12,29 @@ Tracks what was added/changed in each work session and when code was last pushed
 
 ---
 
+## Run: 2026-12-28 (Part 2) — Targeted DB Row-Diff Sync & Public Tracking Privacy (`dev` branch)
+- **Committed / Pushed:** Yes (pushed to `dev` and merged to `main` on `2026-12-28`)
+- **Tests:** `npm test` (**48 / 48 passed**) + mock-DB diff check (**1 SQL query** to update 1 order out of 1,000+)
+
+### Why We Made These Changes
+- Previously, every single order or status click re-saved **every row in the database** (`upsertAll()`), which would choke Supabase free tier once order count hits the thousands (e.g. 200 orders/day). Now Supabase only saves **the exact row(s) that changed**.
+- Previously, the public `/track` API returned the full `customer` object (address, landmark, email, notes) in the JSON response even though the UI hid them. Now zero personal info is returned publicly.
+
+### Changes Made
+- **Targeted Row-Diff Sync (`backend/db/postgres.js`):**
+  - Kept `upsertAll()` strictly for one-time initial seeding on an empty database.
+  - Added lightweight in-memory row fingerprints (`buildSnapshot`, `collectDirtyChanges`, `applyDiff`).
+  - Only opens a DB connection if at least 1 row changed; updates/inserts/deletes **only dirty rows** inside a transaction; commits fingerprint only after `COMMIT` succeeds (failed writes retry automatically).
+  - Exported `resetSyncSnapshot()` and called it inside `backend/db/seedRealCatalog.js` after catalog wipe.
+- **Public Tracking API Privacy (`backend/controllers/customerController.js`):**
+  - Added `sanitizePublicOrder()` on both `GET /api/orders/lookup` and `GET /api/orders/:orderNo`.
+  - Strips `customer` (name, mobile, email, address, landmark, city, notes), `internalNotes`, `paymentId`, `reservationId`, `customerId`, `wholesalerId`, `invoiceNo`, `price_list_id`, `stock_location_id`.
+
+### Files Changed
+- Modified: `backend/db/postgres.js`, `backend/db/seedRealCatalog.js`, `backend/controllers/customerController.js`
+
+---
+
 ## Run: 2026-12-28 — Phase 2 Speed & UX Polish (`dev` branch)
 - **Committed / Pushed:** Yes (pushed to `dev` and merged to `main` on `2026-12-28`)
 - **Tests:** `npm test` (in-memory mode) — **48 / 48 passed**

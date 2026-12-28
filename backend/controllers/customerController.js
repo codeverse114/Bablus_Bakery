@@ -202,6 +202,28 @@ exports.paymentWebhook = (req, res) => {
   }
 };
 
+function sanitizePublicOrder(order) {
+  if (!order) return null;
+  return {
+    orderNo: order.orderNo,
+    status: order.status || 'Paid',
+    statusSteps: order.statusSteps || [],
+    items: (order.items || []).map(item => ({
+      name: item.name,
+      pack_size: item.pack_size || '',
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      total: item.total
+    })),
+    subtotal: order.subtotal,
+    delivery_charge: order.delivery_charge,
+    tax_gst: order.tax_gst,
+    grand_total: order.grand_total,
+    expectedDelivery: order.expectedDelivery || '',
+    createdAt: order.createdAt
+  };
+}
+
 exports.lookupOrders = (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) {
@@ -211,11 +233,12 @@ exports.lookupOrders = (req, res) => {
   if (!orders.length) {
     return res.status(404).json({ success: false, error: 'No matching order found. Please check the order number or mobile number.' });
   }
+  const safeOrders = orders.map(sanitizePublicOrder);
   res.json({
     success: true,
-    count: orders.length,
-    order: orders[0],
-    orders
+    count: safeOrders.length,
+    order: safeOrders[0],
+    orders: safeOrders
   });
 };
 
@@ -234,7 +257,7 @@ exports.trackOrder = (req, res) => {
 
   res.json({
     success: true,
-    order: result
+    order: sanitizePublicOrder(result)
   });
 };
 

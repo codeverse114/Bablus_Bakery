@@ -258,6 +258,7 @@ async function replaceDatabaseCatalog(store) {
     client.release();
   }
 
+  postgres.resetSyncSnapshot();
   store.persistenceEnabled = true;
   await store.persist();
   console.log(`[Seed] Synced ${store.products.length} real bakery products & single-stock settings to Supabase PostgreSQL.`);
